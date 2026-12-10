@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "credit-risk-scoring"
+version = "0.1.0"
+description = "Production-oriented machine learning credit default risk scoring with FastAPI and Streamlit."
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [{ name = "Credit Risk Scoring Contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+# Runtime and development dependencies are pinned/ranged in requirements.txt
+# for this portfolio project. Keep local checks lightweight here.
+dev = []
+
+[tool.setuptools.packages.find]
+include = ["src*", "app*"]
+exclude = ["tests*", "venv*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+filterwarnings = [
+    "ignore:_pytest.python.CallSpec2 has been renamed to CallSpec.*",
+]
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+
+[tool.flake8]
+max-line-length = 100
+extend-ignore = ["E203", "W503"]
+
+[tool.coverage.run]
+branch = true
+source = ["src", "app"]

@@ -1,0 +1,38 @@
+# Core Numerical & Data Handling
+numpy>=1.26.0,<3.0.0
+pandas>=2.1.0,<3.0.0
+scipy>=1.11.0,<2.0.0
+
+# Feature Engineering & Classic ML
+scikit-learn>=1.4.0,<1.10.0
+
+# Gradient Boosting for Tabular Credit Risk
+lightgbm>=4.3.0,<5.0.0
+
+# Hyperparameter Optimization
+optuna>=3.6.0,<4.0.0
+
+# Serialization & Config Parsing
+joblib>=1.3.0,<2.0.0
+pyyaml>=6.0.1,<7.0.0
+pydantic>=2.6.0,<3.0.0
+
+# API & Serving
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.28.0,<1.0.0
+
+# Streamlit Dashboard & Plotting
+streamlit>=1.28.0,<2.0.0
+plotly>=5.18.0,<9.0.0
+requests>=2.31.0,<3.0.0
+
+# Model explanation
+matplotlib>=3.8.0,<4.0.0
+shap>=0.45.0,<1.0.0
+
+# Testing & Code Quality
+pytest>=9.0.3,<10.0.0
+pytest-cov>=4.1.0,<5.0.0
+httpx>=0.25.0,<1.0.0
+flake8>=7.0.0,<8.0.0
+black>=26.10.1,<27.0.0

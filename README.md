@@ -2,16 +2,22 @@
 
 **Machine Learning Powered Credit Default Risk Assessment**
 
-A professional, modular, production-oriented portfolio prototype that estimates an
+A professional, modular, portfolio/research prototype that estimates an
 applicant's probability of default and classifies the applicant as `LOW_RISK` or
-`HIGH_RISK` using a **decision threshold loaded from the trained model bundle**.
-The existing `CreditRiskPredictor` in `src/inference/predict.py` is the single
-source of truth for prediction logic.
+`HIGH_RISK` using **Platt-calibrated probabilities** and a **decision threshold
+selected from training out-of-fold predictions and loaded from the model bundle**.
+The `CreditRiskPredictor` in `src/inference/predict.py` is the single source of
+truth for prediction logic.
 
 > **Scope:** This is a decision-support prototype, not a certified lending
 > decision system. It must not replace human review, consumer protections,
-> regulatory compliance, fairness assessment, probability calibration, or
-> institution-specific risk policy. `LOW_RISK` does not mean zero risk.
+> regulatory compliance, fairness assessment, or institution-specific risk
+> policy. Probability calibration is implemented and evaluated, but it is not a
+> guarantee of real-world reliability. `LOW_RISK` does not mean zero risk.
+>
+> **Synthetic data:** the checked dataset is synthetic/demo data generated for
+> this repository. Results illustrate engineering and evaluation methodology;
+> they do **not** demonstrate real-world banking performance.
 
 ---
 
@@ -23,21 +29,31 @@ The application provides:
   preprocessing, and feature engineering.
 - Baseline **Logistic Regression** and challenger **LightGBM** modeling.
 - LightGBM hyperparameter optimization with **Optuna**.
-- Leakage-safe **stratified cross-validation** and out-of-fold analysis.
-- Evaluation metrics, threshold optimization, final test evaluation, and model
-  packaging.
+- Leakage-safe **stratified cross-validation**, out-of-fold analysis, and
+  candidate comparison across Logistic Regression, Random Forest, Extra Trees,
+  HistGradientBoosting, LightGBM, Optimized LightGBM, and XGBoost (when installed).
+- **Out-of-fold Platt calibration** fitted on training predictions only, with a
+  separately saved calibrator artifact and before/after probability-quality
+  evaluation.
+- **Decision-threshold governance**: a 0.10–0.90 OOF sweep, documented selection
+  metadata, and one canonical threshold stored in the model bundle.
+- Complete evaluation metrics (ranking, classification, probability quality),
+  confusion matrix, classification report, ROC/PR/calibration curves, final test
+  evaluation, and model packaging.
 - A packaged scikit-learn pipeline artifact at
-  `models/credit_risk_model_bundle.joblib`.
-- A production inference API, `CreditRiskPredictor`, which performs raw-input
-  validation, domain feature engineering, fitted preprocessing transformation,
-  schema validation, `predict_proba`, and threshold classification.
+  `models/credit_risk_model_bundle.joblib` containing the model, preprocessor,
+  calibrator, threshold, feature metadata, and model metadata.
+- An inference API, `CreditRiskPredictor`, which performs raw-input validation,
+  domain feature engineering, fitted preprocessing transformation, schema
+  validation, `predict_proba`, calibration, and threshold classification.
 - A **FastAPI** backend with strict **Pydantic v2** schemas, dependency
   injection, application lifespan, health and metadata endpoints, consistent
   errors, request limits, and privacy-safe logging.
-- A polished **Streamlit** banking dashboard. Streamlit collects raw input and
-  renders results; **all predictions are made by FastAPI over HTTP**.
-- **Plotly** visualizations based only on actual API responses.
-- Comprehensive unit and integration tests.
+- A **Streamlit** dashboard with two sections: **Customer Risk Assessment**
+  (FastAPI-backed) and an offline **Model Performance Dashboard** that reads
+  aggregate reports from disk and does not need FastAPI.
+- **Plotly** visualizations based only on actual API responses or saved reports.
+- Comprehensive unit and integration tests (1146 passing in the checked run).
 
 The currently packaged model type in this repository snapshot is
 **LogisticRegression**. The project still includes LightGBM and Optuna workflows;
@@ -53,7 +69,9 @@ artifact. Model metadata should be read from `GET /model/info`.
 | Original numerical features | 7 |
 | Original categorical features | 4 |
 | Engineered numerical features | 3 |
-| Decision threshold | 0.4 |
+| Probability calibration | Platt scaling (OOF-fitted) |
+| Decision threshold | 0.30 |
+| Threshold selection | max F1 on calibrated training OOF |
 | Project version | 0.1.0 |
 | Default probability output | `[0, 1]` |
 | Risk levels | `LOW_RISK`, `HIGH_RISK` |
@@ -62,11 +80,15 @@ The repository's verified sample prediction is:
 
 ```json
 {
-  "default_probability": 0.2439150861,
+  "default_probability": 0.1633979039,
   "risk_level": "LOW_RISK",
-  "decision_threshold": 0.4
+  "decision_threshold": 0.3
 }
 ```
+
+The uncalibrated probability for the same customer is `0.2439150861`; calibration
+maps it to `0.1633979039`. Calibration changes the probability scale, so the
+operating threshold is selected on the calibrated scale.
 
 ---
 
@@ -92,8 +114,14 @@ Business trade-offs include:
 - `LOW_RISK` is **not** zero risk, and model output is not a guaranteed loan
   approval or denial.
 
-The configured threshold in this repository is **0.4**. It has not been changed
-for this implementation.
+The configured threshold in this repository is **0.30**, selected by maximizing
+F1 on calibrated training OOF predictions (the documented objective). The
+previous pre-calibration operating point was 0.40. These thresholds are not
+interchangeable because they live on different probability scales. F1 is **not**
+a business-cost optimum: 0.40 has higher balanced accuracy and precision but
+lower recall in the OOF sweep, and a lender weighting missed defaults more
+heavily could justify a lower threshold. Real policy must set explicit
+false-positive/false-negative costs.
 
 ---
 
@@ -110,9 +138,20 @@ preprocessing include imputation for robustness. The target is `loan_status`:
 
 In the checked raw data, **9,411** records are `0`, **5,589** are `1`, and the
 observed default rate is **37.26%**. A customer identifier, `customer_id`, and
-the target are excluded from model features. The source, collection period,
-geography, population, and external provenance are not asserted beyond what is
-present in the repository.
+the target are excluded from model features.
+
+**Provenance and synthetic-data disclaimer:** this repository's checked dataset
+is **synthetic/demo credit data**, generated for the project (`make_dataset.py`
+contains a deterministic synthetic generator). It is not a verified sample of
+real borrowers, and no real customer personal data is published. Synthetic
+results cannot establish real-world lending performance, profitability,
+fairness, calibration under distribution shift, or regulatory suitability. Any
+real-data adaptation would require re-validation with appropriate governance,
+consent, privacy controls, and independent review. Checked numeric observations
+below describe this synthetic sample only.
+
+The checked data has no missing values, but inference and fitted preprocessing
+include imputation for robustness.
 
 ### Required raw inputs
 
@@ -179,16 +218,21 @@ flowchart LR
     E --> F[Domain Feature Engineering]
     F --> G[Fitted Preprocessing Pipeline]
     G --> H[Model Training]
-    H --> I[Leakage-Safe Cross-Validation]
-    H --> J[Candidate Model Comparison]
+    H --> I[Leakage-Safe Stratified CV]
+    H --> J[Candidate Model Comparison - train only]
     H --> K[Optuna Tuning for LightGBM]
-    I --> L[Threshold Analysis]
-    J --> M[Model Selection]
+    I --> L[Training OOF Predictions]
+    L --> CAL[Platt Calibration on OOF]
+    CAL --> TH[Threshold Sweep 0.10-0.90 + Selection]
+    TH --> M[Model and Threshold Selection]
+    J --> M
     K --> M
-    L --> M
     M --> N[Final Test Evaluation After Frozen Selection]
-    N --> O[Model + Preprocessor + Schema + Threshold Bundle]
+    N --> O[Model + Preprocessor + Calibrator + Threshold + Metadata Bundle]
     O --> P[CreditRiskPredictor]
+    O --> Q[FastAPI]
+    Q --> R[Streamlit Customer Assessment]
+    S[Saved aggregate reports] --> T[Streamlit Performance Dashboard]
 ```
 
 ### Data splitting
@@ -230,7 +274,7 @@ API.
    - `max_iter=1000`
    - `class_weight="balanced"`
    - `random_state=42`
-   - `predict_proba(...)[..., 1]` for default probability when `classes_[1] == 1`
+   - `predict_proba(...)[0, 1]` for default probability
 
 2. **Challenger LightGBM**
    - `LGBMClassifier`
@@ -246,10 +290,15 @@ API.
    - separate `optimized_lightgbm_model.joblib` artifact when the tuning
      workflow is run
 
-The checked local artifact snapshot contains Logistic Regression; Optimized
-LightGBM is not automatically selected. `package_model.py` controls packaging;
-no model was retrained or replaced for this documentation/source-only release.
-The artifact itself is intentionally excluded from the source-only repository.
+4. **Additional comparison candidates** (`compare_models.py`): Random Forest,
+   Extra Trees, HistGradientBoosting, and XGBoost when installed. All candidates
+   share the same stratified folds and per-fold preprocessing.
+
+The **currently packaged bundle** contains Logistic Regression, not an
+assumption that optimized LightGBM is automatically selected.
+`package_model.py` controls packaging. The training-only comparison below shows
+Logistic Regression leading on ROC-AUC and Average Precision, so added model
+complexity is not currently justified for the packaged artifact.
 
 ---
 
@@ -324,33 +373,40 @@ fold's training partition; validation folds are evaluated separately; every
 training sample receives validation predictions. Final test data cannot influence
 candidate selection.
 
-Candidates are Logistic Regression, LightGBM, and Optimized LightGBM. AUC
-metrics do not depend on a classification cutoff; classification metrics printed
-by `compare_models` use each estimator's own `predict`, not necessarily the
-packaged `0.4` cutoff. Optimized LightGBM hyperparameters are read from an
-artifact previously tuned on full training; **this ordinary CV evaluation is
-not nested-CV unbiased**. Threshold optimization is separate and uses OOF
-training predictions, not final test data.
+Candidates are Logistic Regression, Random Forest, Extra Trees,
+HistGradientBoosting, LightGBM, Optimized LightGBM, and XGBoost when installed.
+AUC metrics do not depend on a classification cutoff; threshold-dependent
+metrics in the comparison use a shared reference cutoff of 0.50, not the
+packaged operating threshold. Optimized LightGBM hyperparameters are read from
+an artifact previously tuned on the full training split; **this ordinary CV
+evaluation is exploratory and not nested-CV unbiased**. Nested CV was not
+implemented, so its scores should be treated as optimistic. Threshold
+optimization is separate and uses training OOF predictions, not final test data.
 
-**Preserved training-only CV snapshot**
+**Training-only CV results (5-fold stratified, reference threshold 0.50)**
 
-The values below come from the existing, preserved
-`reports/metrics/cross_validation_results.csv`; no report was regenerated or
-overwritten. They are repository results, not claims about final test
-independence or universal model superiority.
+Mean across folds from `reports/metrics/cross_validation_results.csv`
+(per-fold rows: `cross_validation_fold_results.csv`). These are synthetic-data
+repository results, not claims about final test independence or universal model
+superiority.
 
-| Model | ROC-AUC | PR-AUC |
-|---|---:|---:|
-| Logistic Regression | 0.7773 | 0.7103 |
-| LightGBM | 0.7644 | 0.6957 |
-| Optimized LightGBM | 0.7743 | 0.7059 |
+| Model | ROC-AUC | Avg. Precision | F1 | Balanced Acc. | Brier |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | **0.7773** | **0.7103** | 0.6338 | 0.7048 | 0.1883 |
+| Optimized LightGBM | 0.7743 | 0.7059 | **0.6339** | **0.7060** | 0.1894 |
+| XGBoost | 0.7708 | 0.7017 | 0.5856 | 0.6875 | **0.1806** |
+| LightGBM | 0.7644 | 0.6957 | 0.6249 | 0.6993 | 0.1916 |
+| Random Forest | 0.7618 | 0.6912 | 0.6180 | 0.6976 | 0.1890 |
+| HistGradientBoosting | 0.7615 | 0.6925 | 0.6194 | 0.6942 | 0.1925 |
+| Extra Trees | 0.7598 | 0.6900 | 0.6069 | 0.6919 | 0.1878 |
 
-In this preserved snapshot, **Logistic Regression has the highest ROC-AUC and
-PR-AUC among the evaluated training-only CV candidates**. Its simpler, stable
-linear model and strong regularization make it a reasonable portfolio baseline.
-The packaged `models/credit_risk_model_bundle.joblib` contains Logistic
-Regression; `src.models.package_model` controls packaging. Model metadata is
-read at runtime through `GET /model/info`.
+**Logistic Regression leads on ROC-AUC and Average Precision**, is effectively
+tied for F1/balanced accuracy, and is not far behind on Brier score. XGBoost has
+the best Brier score but materially lower F1 in this configuration. Added model
+complexity therefore does not show a meaningful, stable improvement. The
+packaged `models/credit_risk_model_bundle.joblib` contains Logistic Regression;
+`src.models.package_model` controls packaging. Model metadata is read at runtime
+through `GET /model/info`.
 
 Cross-validation estimates stability; it is not a substitute for evaluation on
 independent test data. Optimized LightGBM would require proper **nested CV** for
@@ -386,55 +442,95 @@ independent test evaluation; it cannot retroactively restore test independence.
 
 ## 7. Evaluation Metrics
 
-### Final held-out test evaluation at decision threshold **0.4**
+### Final held-out test evaluation at the selected threshold (0.30)
 
 Source: `reports/metrics/final_model_evaluation.json`, generated from
-`src.models.evaluate_final_model` using the existing packaged Logistic Regression
-and test features not used for fitting. These are repository results, not claims
-about any external dataset. Final independence remains conditional on no prior
-test-influenced selection, as described in Model Selection.
+`src.models.evaluate_final_model` using the packaged Logistic Regression bundle.
+The final test split is used for **evaluation only**; calibration fitting and
+threshold selection used training OOF predictions. The checked dataset is
+synthetic, so these are methodology results, not evidence of real banking
+performance.
 
-| Metric | Value |
-|---|---:|
-| Accuracy | 0.6770 |
-| Precision | 0.5455 |
-| Recall / sensitivity | 0.7987 |
-| F1 score | 0.6483 |
-| ROC-AUC | 0.7883 |
-| PR-AUC | 0.7129 |
-| Gini coefficient (`2 * ROC-AUC - 1`) | 0.5765 |
-| Decision threshold | 0.4 |
+| Metric | Uncalibrated | Calibrated |
+|---|---:|---:|
+| ROC-AUC | 0.7883 | 0.7883 |
+| Gini (`2 * ROC-AUC - 1`) | 0.5765 | 0.5765 |
+| Average Precision | 0.7129 | 0.7129 |
+| PR-AUC (trapezoidal) | 0.7127 | 0.7127 |
+| Accuracy | 0.5877 | 0.6890 |
+| Balanced Accuracy | 0.6519 | 0.7062 |
+| Precision | 0.4722 | 0.5599 |
+| Recall / sensitivity | 0.9043 | 0.7737 |
+| Specificity | 0.3996 | 0.6387 |
+| F1 | 0.6204 | 0.6496 |
+| F2 | 0.7644 | 0.7188 |
+| Negative Predictive Value | 0.8754 | 0.8261 |
+| False Positive Rate | 0.6004 | 0.3613 |
+| False Negative Rate | 0.0957 | 0.2263 |
+| Matthews Correlation Coefficient | 0.3250 | 0.3990 |
+| Cohen's Kappa | 0.2563 | 0.3827 |
+| Youden's J | 0.3039 | 0.4124 |
+| Log Loss | 0.5512 | 0.5262 |
+| Brier Score | 0.1853 | 0.1755 |
+| Expected Calibration Error | 0.0973 | 0.0180 |
+| Calibration Intercept | -0.5244 | 0.0168 |
+| Calibration Slope | 1.0216 | 1.0393 |
+| Decision threshold | 0.30 | 0.30 |
 
-**Confusion matrix**
+**Confusion matrix (calibrated @ 0.30)**
 
 | | Predicted no default | Predicted default |
 |---|---:|---:|
-| **Actual no default** | 1,138 true negatives | 744 false positives |
-| **Actual default** | 225 false negatives | 893 true positives |
+| **Actual no default** | 1,202 true negatives | 680 false positives |
+| **Actual default** | 253 false negatives | 865 true positives |
 
-**Operational metrics**
+**How to read the change**
 
-- **False positive rate:** 744 / (1,138 + 744) = 0.3958
-- **False negative rate:** 225 / (225 + 893) = 0.2013
-- **Default recall:** 893 / (893 + 225) = 0.7987
-- **Default precision:** 893 / (893 + 744) = 0.5455
+- Platt scaling is monotonic, so it **cannot** change ranking metrics. Observed
+  ROC-AUC and Average Precision are identical before/after (0.7883 / 0.7129), and
+  no ranking improvement is claimed.
+- Probability quality improved on this test evaluation: Brier 0.1853 → 0.1755,
+  Log Loss 0.5512 → 0.5262, ECE 0.0973 → 0.0180, calibration intercept
+  -0.5244 → 0.0168 (closer to 0), slope 1.0216 → 1.0393 (closer to 1).
+- At a fixed 0.30 cutoff, the calibrated scale shifts classifications: precision
+  rises 0.4722 → 0.5599 and recall falls 0.9043 → 0.7737. F1 improves
+  (0.6204 → 0.6496) while F2 falls (0.7644 → 0.7188), so a lender weighting
+  missed defaults more heavily may prefer the uncalibrated scale's higher recall
+  at this cutoff - this is a trade-off, not a universal win.
+- Calibration was fitted on OOF training predictions, not this test set. Test
+  numbers confirm behavior; they did not drive the fit or threshold.
 
-The separate `reports/metrics/evaluation_metrics.json` contains a baseline-vs-
-LightGBM comparison under that script's native `predict` / 0.5-style estimator
-outputs. Metrics can differ from the **final 0.4 operating-point report**; they
-should not be compared without checking which script, threshold, split, and
-preprocessing produced them. No metric on this page is invented.
+**Saved curve outputs** (aggregate only): `roc_curve.csv`, `pr_curve.csv`,
+`calibration_curve.csv`, `confusion_matrix.csv`, `classification_report.csv`,
+`final_metrics.csv`, and `threshold_comparison.csv` in `reports/metrics/`.
+
+`reports/metrics/evaluation_metrics.json` is a separate **exploratory** baseline-
+vs-LightGBM comparison on the test split using each estimator's native outputs.
+It is not used for model selection. Metrics should not be compared across
+scripts without checking the threshold, split, and preprocessing behind them.
+No metric on this page is invented.
 
 ---
 
-## 8. Threshold Optimization
+## 8. Probability Calibration and Threshold Optimization
 
-`src.models.threshold_analysis` creates **out-of-fold (OOF)** probabilities with
-5-fold stratified cross-validation. `src.models.threshold_analysis_metrics`
-evaluates thresholds from **0.10 to 0.90 in 0.05 increments** and writes
-`reports/metrics/threshold_comparison.csv`. The individual-level
-`reports/metrics/oof_predictions.csv` is local only and excluded by `.gitignore`;
-only aggregate evaluation reports should be published.
+The canonical workflow is:
+
+```powershell
+.\venv\Scripts\python.exe -m src.models.calibrate_model
+```
+
+It reads **only** the training split, generates 5-fold stratified OOF
+probabilities, fits Platt scaling on those OOF predictions, sweeps thresholds
+from **0.10 to 0.90 in 0.05 increments**, and writes:
+
+- `reports/metrics/threshold_comparison.csv` (aggregate sweep)
+- `reports/metrics/calibration_training.json` (before/after OOF quality)
+- `reports/metrics/threshold_analysis.json` and `selected_threshold.json`
+- `reports/metrics/oof_predictions.csv` (individual-level; git-ignored)
+
+The individual-level OOF file is local only; only aggregate reports are
+published.
 
 Classification uses:
 
@@ -445,25 +541,41 @@ predicted_default = default_probability >= decision_threshold
 - `LOW_RISK` when `default_probability < decision_threshold`
 - `HIGH_RISK` when `default_probability >= decision_threshold`
 
-**Current threshold-selection result:** **0.4 maximizes F1 among the evaluated
-thresholds in the OOF sweep**. At OOF threshold 0.4:
+**Selection result:** the documented objective is **maximum F1** (tie-break:
+balanced accuracy, precision, recall, then the higher threshold). On calibrated
+training OOF predictions it selects **0.30**. Comparison with the legacy 0.40
+operating point on the same calibrated OOF sweep:
 
-| OOF metric | Value |
-|---|---:|
-| Accuracy | 0.6708 |
-| Precision | 0.5407 |
-| Recall | 0.7748 |
-| F1 | 0.6369 |
+| OOF metric | 0.30 (selected) | 0.40 |
+|---|---:|---:|
+| F1 | **0.6370** | 0.6325 |
+| F2 | **0.7007** | 0.6301 |
+| Balanced Accuracy | 0.6953 | **0.7077** |
+| Precision | 0.5531 | **0.6366** |
+| Recall | **0.7508** | 0.6285 |
+| Specificity | 0.6398 | **0.7870** |
+| False Positive Rate | 0.3602 | **0.2130** |
+| False Negative Rate | **0.2492** | 0.3715 |
 
-Among evaluated thresholds, OOF accuracy is highest at 0.6, but threshold 0.4
-is selected here for F1. This does **not** prove best accuracy, calibration,
-profitability, fairness, or final-test optimality. OOF accuracy and OOF F1 choose
-different operating points; final test metrics at 0.4 are reported separately
-above. The maximum-F1 choice assumes false-positive and false-negative costs are
-balanced; real lending requires explicit cost, customer-impact, policy, and
-fairness requirements. The bundle's actual `decision_threshold` is read at
-inference; FastAPI and Streamlit do not override it. The value remains **0.4**
-without explicit experimental justification.
+`selected_threshold.json` records the threshold value, selection metric and
+rule, positive class (`loan_status == 1`), OOF strategy (`StratifiedKFold`),
+fold count (5), random state (42), model identifier (packaged Logistic
+Regression baseline), and dataset identifier (`train_split`). The bundle stores
+the same threshold; inference, FastAPI, and Streamlit read it and do not
+override it. A governance test verifies agreement across all layers.
+
+**Trade-off explanation.** Lowering the threshold flags more applicants: recall
+rises and fewer defaults are missed (lower false-negative rate), but more
+creditworthy applicants are flagged (higher false-positive rate, lower
+specificity and precision). Raising it does the opposite. The F1 objective
+weights precision and recall equally; it is **not** business-cost optimization.
+0.40 has better balanced accuracy and precision, 0.30 has better recall and F1.
+Real policy must set explicit false-positive vs. false-negative costs, review
+capacity, customer harm, and fairness constraints.
+
+The legacy `threshold_analysis.py` (uncalibrated OOF) and
+`threshold_analysis_metrics.py` (regenerates the sweep from saved OOF) remain
+available for reproducibility but are not the canonical selection path.
 
 ---
 
@@ -477,7 +589,9 @@ flowchart TD
     FE --> P[Fitted preprocessor.transform only - never fit]
     P --> S[Validate 28 processed names + shape]
     S --> M[Fitted model.predict_proba]
-    M --> PROB[default_probability = P(default=1)]
+    M --> RAW[raw_probability = P(default=1)]
+    RAW --> CAL[Fitted Platt calibrator.transform - never fit]
+    CAL --> PROB[default_probability = calibrated P(default=1)]
     PROB --> T{probability >= bundle.decision_threshold?}
     T -->|Yes| H[HIGH_RISK]
     T -->|No| L[LOW_RISK]
@@ -489,23 +603,25 @@ flowchart TD
 
 ```json
 {
-  "default_probability": 0.2439150861,
+  "default_probability": 0.1633979039,
   "risk_level": "LOW_RISK",
-  "decision_threshold": 0.4
+  "decision_threshold": 0.3
 }
 ```
 
-`default_probability` is returned as a **full-precision float**. `risk_level` is
-computed from that raw, unrounded probability:
-`HIGH_RISK` when `default_probability >= decision_threshold`, otherwise
-`LOW_RISK`. Formatting for display happens only in the UI; API serialization
-does not round the probability. The `PredictionResponse` schema rejects a
-contradictory probability/risk pair. The bundle key is **`decision_threshold`**,
-not `threshold`. The actual `decision_threshold` is loaded from the trained
-model bundle and is currently **0.4**; it is not changed by display formatting.
-Feature engineering, imputation, scaling, one-hot encoding, model prediction,
-threshold comparison, and risk classification are **not duplicated** in FastAPI
-or Streamlit.
+`default_probability` is returned as a **full-precision float** after Platt
+calibration. `risk_level` is computed from that unrounded calibrated
+probability: `HIGH_RISK` when
+`default_probability >= decision_threshold`, otherwise `LOW_RISK`. Formatting for
+display happens only in the UI, using precision-aware formatting that never
+contradicts the unrounded classification; API serialization does not round. The
+`PredictionResponse` schema rejects a contradictory probability/risk pair and
+non-finite or out-of-range values. The bundle key is **`decision_threshold`**,
+not `threshold`. The threshold is loaded from the model bundle (currently
+**0.30**) and is not changed by display formatting. Feature engineering,
+imputation, scaling, one-hot encoding, model prediction, calibration, threshold
+comparison, and risk classification are **not duplicated** in FastAPI or
+Streamlit.
 
 ### Model bundle
 
@@ -513,6 +629,7 @@ or Streamlit.
 
 - `model`
 - `preprocessor`
+- `calibrator` (Platt calibrator, or `None` when calibration is unavailable)
 - `decision_threshold`
 - `raw_features`
 - `numerical_features`
@@ -521,10 +638,14 @@ or Streamlit.
 - `model_feature_count`
 - `preprocessor_feature_count`
 - `project_version`
-- additional metadata is tolerated when present
+- `calibration_metadata`
+- `threshold_metadata`
+- `feature_metadata`
+- `model_metadata`
 
-Required inference keys are checked at construction. Model artifacts are not
-modified by serving or testing.
+Required inference keys are checked at construction. The calibrator is optional
+for backward compatibility with older bundles; when present it must be fitted.
+Model artifacts are not modified by serving or testing.
 
 ---
 
@@ -580,11 +701,14 @@ flowchart LR
 
 ```json
 {
-  "default_probability": 0.2439150861,
+  "default_probability": 0.1633979039,
   "risk_level": "LOW_RISK",
-  "decision_threshold": 0.4
+  "decision_threshold": 0.3
 }
 ```
+
+`default_probability` is the calibrated probability. `/model/info` reports the
+same bundle threshold (`0.30`) and model type (`LogisticRegression`).
 
 ### Validation and errors
 
@@ -684,6 +808,35 @@ flowchart LR
    LightGBM model; it is not safely attached to the currently packaged
    LogisticRegression artifact, so no SHAP values are fabricated or invented.
 
+### Navigation and two dashboard sections
+
+The sidebar radio switches between two pages:
+
+**A. Customer Risk Assessment** (`render_input_form` →
+`CreditRiskAPIClient` → `render_prediction_result`)
+
+- All 11 raw fields with range/category validation before submission.
+- Loading spinner while FastAPI is called; graceful offline/timeout/HTTP/
+  malformed-response errors; stale predictions are cleared on failure.
+- Result shows calibrated default probability as a percentage, risk category,
+  decision threshold, a LOW/HIGH risk badge, Plotly gauge/comparison charts, and
+  a non-causal explanation of the threshold rule.
+
+**B. Model Performance Dashboard** (`app/components/performance_dashboard.py`)
+
+- Loads aggregate reports from `reports/metrics/` on disk; **FastAPI is not
+  required**.
+- Five main metric cards: ROC-AUC, Average Precision, F1, Balanced Accuracy,
+  Brier Score.
+- Calibration before/after tables, complete classification metrics, probability
+  quality metrics (Log Loss, Brier, ECE, calibration intercept/slope).
+- Confusion matrix heatmap, ROC curve, Precision-Recall curve, calibration
+  (reliability) curve, decision-threshold analysis with FP/FN trade-off chart,
+  cross-validation model comparison, per-class report, and a limitations panel.
+- Tables are rendered as Markdown rather than `st.dataframe`, avoiding a PyArrow
+  dependency; charts use Plotly.
+- Displays an explicit synthetic-data disclaimer.
+
 ### Styling
 
 The dashboard uses responsive wide layout, custom CSS, cards, consistent
@@ -761,6 +914,7 @@ credit_risk_scoring/
 │   │   ├── __init__.py
 │   │   ├── input_form.py            # 11-field organized customer form
 │   │   ├── prediction_result.py     # Metrics, badge, explanation, charts
+│   │   ├── performance_dashboard.py # Offline reports page (no FastAPI/PyArrow)
 │   │   └── charts.py                # Plotly probability visualizations
 │   └── services/
 │       ├── __init__.py
@@ -779,6 +933,7 @@ credit_risk_scoring/
 │   ├── logistic_regression_baseline.joblib  # local only, ignored
 │   ├── lightgbm_model.joblib           # local only, ignored
 │   ├── optimized_lightgbm_model.joblib # local only, ignored
+│   ├── probability_calibrator.joblib   # local only, ignored
 │   └── preprocessor.joblib             # local only, ignored
 ├── reports/metrics/                 # Existing generated evaluation reports
 ├── src/
@@ -792,19 +947,34 @@ credit_risk_scoring/
 │   ├── data/                        # Ingestion, cleaning, config, splitting
 │   ├── features/
 │   │   └── build_features.py        # Fitted preprocessing + domain features
+│   ├── evaluation/
+│   │   ├── metrics.py               # Shared metrics, curves, compact summaries
+│   │   └── thresholds.py            # Threshold sweep, selection, governance
+│   ├── calibration.py               # Platt calibrator artifact
 │   ├── inference/
 │   │   ├── predict.py               # CreditRiskPredictor (single source of truth)
 │   │   └── smoke_test.py            # Existing real inference smoke test
-│   └── models/                      # Training, tuning, CV, eval, packaging, SHAP
+│   └── models/                      # Training, tuning, CV, calibration, eval, packaging, SHAP
+│       ├── oof.py                   # Leakage-safe OOF probability helper
+│       └── calibrate_model.py       # OOF Platt fit + threshold selection
 ├── tests/
 │   ├── unit/
 │   │   ├── test_api.py
 │   │   ├── test_api_client.py
 │   │   ├── test_frontend_components.py
-│   │   └── test_inference.py
+│   │   ├── test_inference.py
+│   │   ├── test_evaluation_metrics.py      # metric correctness + degenerate cases
+│   │   ├── test_calibration.py             # Platt fitting + OOF isolation
+│   │   ├── test_threshold_optimization.py  # sweep + selection
+│   │   ├── test_threshold_governance.py    # bundle/API/Streamlit consistency
+│   │   ├── test_calibrated_inference.py    # calibrated loading + prediction
+│   │   ├── test_oof_reproducibility.py     # coverage/folds/order/reproducibility
+│   │   ├── test_prediction_contract.py     # response schema + rounding boundaries
+│   │   └── test_final_evaluation_reports.py
 │   └── integration/
 │       ├── test_api_integration.py
-│       └── test_streamlit_app.py    # (added rendering integration tests)
+│       ├── test_streamlit_app.py    # rendering integration tests
+│       └── test_performance_dashboard.py
 ├── .env.example
 ├── pyproject.toml
 ├── README.md
@@ -852,31 +1022,13 @@ $env:REQUEST_TIMEOUT_SECONDS = "10"
 $env:LOG_LEVEL = "INFO"
 ```
 
-This is a **source-only publication**. `models/credit_risk_model_bundle.joblib`
-is intentionally excluded and is **not included in or immediately available
-from a source-only clone**. `.gitignore` excludes `/models/*`, including
-`models/credit_risk_model_bundle.joblib`. No artifact is staged, committed, or
-published.
-
-No retraining is required for inference when a verified artifact already exists
-at `models/credit_risk_model_bundle.joblib` in a local runtime. For a
-source-only clone, restore a trusted verified artifact from your model registry
-and check `Test-Path .\models\credit_risk_model_bundle.joblib`, or generate one
-separately in a trusted environment through the documented workflow:
-
-```powershell
-# Requires verified data/03_primary/train.parquet + test.parquet.
-# If only verified data/02_intermediate/cleaned_data.parquet exists, first run:
-# python -m src.data.split_data
-python -m src.features.build_features
-python -m src.models.train_model
-python -m src.models.package_model
-```
-
-Full reproducible regeneration also requires verified input data, dependencies,
-and the repository's documented configuration; no preexisting artifact is
-required for this separate training + packaging path. Do not invent or replace
-a verified artifact accidentally. Never load an untrusted Joblib artifact.
+No retraining is required for inference when
+`models/credit_risk_model_bundle.joblib` is included. The local repository
+snapshot contains the packaged model. `.gitignore` excludes root `models/`,
+including `models/credit_risk_model_bundle.joblib`; it does not stage, commit,
+or publish anything. Source-only clones should restore a verified artifact from
+your model registry or run the existing training + packaging workflows
+separately. Never replace a verified artifact accidentally.
 
 ### Dependency organization
 
@@ -909,14 +1061,32 @@ releases; scikit-learn is capped before `1.10` because the checked artifact was
 serialized with `1.9.1`. The checked lock pins `scikit-learn==1.9.1`. No model
 artifact or trained version was changed.
 
-### Existing training workflow (not needed for inference)
+### Training and report regeneration (not needed for inference)
 
-The project retains its existing workflows. With cleaned data available, the
-repository's established order is feature engineering → training → tuning /
-model comparison → threshold analysis → final evaluation → packaging, as shown
-in `src/features`, `src/models`, and `reports`. Do not run data-generation or
-training commands against valuable raw data or artifacts without a backup;
-model artifacts are not rebuilt by FastAPI or Streamlit.
+With the synthetic data available, the workflow is:
+
+```powershell
+# Data (only needed if data/ is empty)
+.\venv\Scripts\python.exe -m src.data.make_dataset
+.\venv\Scripts\python.exe -m src.data.split_data
+
+# Features and models
+.\venv\Scripts\python.exe -m src.features.build_features
+.\venv\Scripts\python.exe -m src.models.train_model
+.\venv\Scripts\python.exe -m src.models.tune_model          # optional; Optuna, slow
+.\venv\Scripts\python.exe -m src.models.compare_models      # training-only CV
+
+# Calibration -> threshold -> bundle -> one final test evaluation
+.\venv\Scripts\python.exe -m src.models.calibrate_model
+.\venv\Scripts\python.exe -m src.models.package_model
+.\venv\Scripts\python.exe -m src.models.evaluate_final_model
+```
+
+`calibrate_model` must run before `package_model`, and both must run before
+`evaluate_final_model` so the bundle and threshold metadata stay consistent.
+Model artifacts are not rebuilt by FastAPI or Streamlit. Do not run
+data-generation or training commands against valuable raw data or artifacts
+without a backup.
 
 ---
 
@@ -1049,9 +1219,9 @@ In the project virtual environment, `python` refers to
 `.\venv\Scripts\python.exe` after activation. Expected verified sample output:
 
 ```text
-default_probability      : 0.2439150861
+default_probability      : 0.1633979039
 risk_level               : LOW_RISK
-decision_threshold       : 0.4
+decision_threshold       : 0.3
 ```
 
 ---
@@ -1099,14 +1269,31 @@ python -m pytest --cov=src --cov=app --cov-report=term-missing
 
 - existing smoke test still passes
 - actual bundle keys and `decision_threshold` (not `threshold`)
+- bundle contains model, preprocessor, fitted calibrator, threshold, feature
+  metadata, and model metadata
 - raw + processed + added + original feature schema
 - exactly **28** processed features
 - correct processed feature names
 - no `fit`, `fit_transform`, or `partial_fit` refitting
+- calibrator is applied before thresholding; invalid calibrator output rejected
 - probability + response keys + risk level
 - decision threshold comes from actual bundle
-- verified existing sample customer output
+- verified sample customer output
 - model artifact remains unchanged
+
+**Evaluation, calibration, and threshold**
+
+- metric correctness for known confusion matrices; F1 vs F2; Brier/log loss
+- degenerate cases: all-zero, all-one, one-class truth/predictions, empty
+  inputs; all confusion matrices 2×2 with no unexpected sklearn warnings
+- Platt fitting, monotonicity, serialization, input validation
+- OOF coverage: exactly one prediction per training row, disjoint per-fold
+  train/validation rows, train-only preprocessing, positive-class orientation,
+  stable feature order, fixed-seed reproducibility
+- threshold sweep 0.10–0.90, F1 selection and deterministic tie-breaking
+- canonical threshold agreement across bundle, inference, FastAPI, Streamlit,
+  and saved evaluation reports; governance metadata present
+- calibration workflow reads the training split only
 
 **Frontend / API client**
 
@@ -1122,19 +1309,23 @@ python -m pytest --cov=src --cov=app --cov-report=term-missing
 **Integration**
 
 - real packaged LogisticRegression through FastAPI `TestClient`
-- verified sample customer output `0.2439150861 / LOW_RISK / 0.4`
+- verified sample customer output `0.1633979039 / LOW_RISK / 0.3`
 - invalid request rejection
 - OpenAPI
-- model metadata `LogisticRegression / 11 / 28 / 0.4 / 0.1.0`
+- model metadata `LogisticRegression / 11 / 28 / 0.3 / 0.1.0`
 - offline `CreditRiskAPIClient` connection error
 - artifact hash unchanged
 - Streamlit rendering and session-state prediction output
+- offline performance dashboard rendering (no FastAPI required)
 
-**Manual final validation performed for this implementation:** existing smoke
-test; full test suite; live Uvicorn `/`, `/health`, `/model/info`, `/predict`,
-`/docs`, `/openapi.json`; valid + invalid + malformed requests; real sample
-prediction; Streamlit AppTest + live process; FastAPI connected + disconnected.
-No tests are claimed that were not executed.
+**Checked validation results (this implementation):** full suite
+`1146 passed, 1 warning` (third-party Starlette/httpx deprecation only);
+`compileall` clean; live Uvicorn `/health` healthy, `/predict` 200 for the sample
+customer, invalid payload 422, `/docs` and `/openapi.json` 200; Streamlit
+`/_stcore/health` 200 and page 200 with FastAPI stopped; offline performance
+dashboard covered by AppTest. Ruff/Flake8/Mypy/Black are configured in
+`pyproject.toml` but were not installed in the checked environment, so they were
+not run. No tests are claimed that were not executed.
 
 No external service, real customer data, network model download, or live trading/
 lending system is used in automated tests. SHAP outputs are not fabricated.
@@ -1143,6 +1334,11 @@ lending system is used in automated tests. SHAP outputs are not fabricated.
 
 ## 18. Limitations
 
+- **Synthetic dataset:** the checked data are synthetic/demo records, not real
+  borrowers. Results demonstrate engineering and evaluation methodology only;
+  they do not establish real-world banking performance, calibration under real
+  distributions, profitability, or fairness. Real-data adaptation requires
+  re-validation and governance.
 - **Dataset representativeness:** performance depends on whether training data
   reflects future applicants, geography, time, product mix, underwriting policy,
   economic conditions, protected groups, and real repayment outcomes. Observed
@@ -1150,13 +1346,16 @@ lending system is used in automated tests. SHAP outputs are not fabricated.
 - **Historical bias:** historical labels and features can encode past exclusion,
   discrimination, reporting differences, proxy effects, or policy artifacts;
   model learning can perpetuate or amplify them.
-- **Probability calibration:** `default_probability` may not match observed
-  default frequencies across populations or over time. ROC-AUC/PR-AUC and F1 do
-  not prove calibration; no calibration claim is made. A reliability analysis,
-  calibration method, monitoring, and out-of-time validation are needed.
-- **Decision threshold assumptions:** **0.4** reflects the packaged artifact and
+- **Probability calibration:** Platt scaling is fitted on training OOF
+  predictions and improved Brier/log loss/ECE/calibration intercept and slope on
+  the checked synthetic evaluation. This does not guarantee calibration on new
+  populations or over time; ROC-AUC/PR-AUC cannot improve under monotonic
+  calibration, and no such improvement is claimed. Calibration drift
+  monitoring, out-of-time validation, and recalibration are still required.
+- **Decision threshold assumptions:** **0.30** reflects the packaged artifact and
   an OOF F1-maximization choice in this repository, not universal optimality.
-  Real thresholds require explicit false-positive/false-negative costs, customer
+  0.40 has higher OOF balanced accuracy and precision but lower recall. Real
+  thresholds require explicit false-positive/false-negative costs, customer
   impact, capacity, risk appetite, regulatory constraints, and business value.
 - **False positive costs:** incorrectly flagging `HIGH_RISK` can cause unfair
   denial, unnecessary scrutiny, higher rates, emotional harm, or lost revenue.
@@ -1201,13 +1400,13 @@ lending system is used in automated tests. SHAP outputs are not fabricated.
 
 1. Nested cross-validation, out-of-time backtests, repeated seeds, data slicing,
    subgroup evaluation, and confidence intervals.
-2. Probability calibration (e.g. reliability diagrams, Brier score, log loss,
-   calibration curves) on a properly isolated calibration set.
+2. Calibration monitoring on real data: reliability curves by segment and time,
+   isotonic or beta calibration comparison, and recalibration triggers.
 3. Formal fairness evaluation across protected classes, proxy analysis,
    disparate-impact testing, equalized-odds/precision trade-offs, and mitigation.
 4. Business-cost threshold optimization incorporating false-positive and
-   false-negative costs, customer harm, capacity, and profit/loss scenarios
-   without lowering the current 0.4 threshold without evidence.
+   false-negative costs, customer harm, capacity, and profit/loss scenarios;
+   the current 0.30 is an F1 choice, not a cost optimum.
 5. Champion/challenger LightGBM vs Logistic Regression reevaluation with proper
    nested tuning, calibration, fairness, and final independent test comparison.
 6. Compatible per-prediction explanations: local/global SHAP for LightGBM,
@@ -1235,7 +1434,7 @@ lending system is used in automated tests. SHAP outputs are not fabricated.
 prototype, not certified lending software.** Do not use it for real credit
 approval, denial, pricing, collections, underwriting, customer treatment, or
 regulatory reporting without independent validation, fairness and bias review,
-probability calibration, security/privacy review, legal/compliance review,
-human oversight, and organizational approval. It is not represented as fair,
-unbiased, calibrated, legally compliant, accurate for individuals, or suitable
-for real credit approval.
+calibration monitoring on real data, security/privacy review, legal/compliance
+review, human oversight, and organizational approval. It is not represented as
+fair, unbiased, reliably calibrated on new data, legally compliant, accurate for
+individuals, or suitable for real credit approval.

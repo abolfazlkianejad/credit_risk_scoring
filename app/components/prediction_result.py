@@ -46,8 +46,10 @@ def _render_explanation(prediction: PredictionResponse) -> None:
     st.caption(
         "These explanations describe the classification rule and output, not "
         "causal drivers. This prototype does not claim causal explanation, "
-        "fairness, calibration, legal compliance, or suitability for real "
-        "credit approval. `LOW_RISK` does not mean zero risk."
+        "fairness, legal compliance, or suitability for real credit approval. "
+        "When packaged, probability calibration is applied; this does not "
+        "guarantee real-world accuracy. `LOW_RISK` does not mean zero risk. "
+        "The dataset is synthetic."
     )
 
 
@@ -78,10 +80,12 @@ def render_prediction_result(prediction: PredictionResponse) -> None:
             help="HIGH_RISK when probability is at or above the threshold.",
         )
         badge_class = "risk-badge-high" if high_risk else "risk-badge-low"
+        display_risk = "HIGH RISK" if high_risk else "LOW RISK"
         st.markdown(
-            f'<div class="risk-badge {badge_class}">{risk_level}</div>',
+            f'<div class="risk-badge {badge_class}">{display_risk}</div>',
             unsafe_allow_html=True,
         )
+        st.caption(f"API classification: `{risk_level}`")
 
     with metric_col3:
         st.metric(

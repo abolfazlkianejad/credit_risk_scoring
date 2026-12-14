@@ -1,25 +1,30 @@
-"""Final evaluation of the selected credit risk model."""
+"""Final evaluation of the calibrated credit-risk model.
+
+The final test split is used **only** for reporting.  Model selection,
+probability-calibration fitting, and threshold selection happen on training
+data (out-of-fold predictions) in ``calibrate_model.py``.
+"""
+
+from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any
 
 import joblib
+import numpy as np
 import pandas as pd
-from sklearn.metrics import (
-    accuracy_score,
-    average_precision_score,
-    confusion_matrix,
-    f1_score,
-    precision_score,
-    recall_score,
-    roc_auc_score,
-)
 
 from src.data.config_loader import load_config
-
-# Selected using out-of-fold predictions.
-DECISION_THRESHOLD: float = 0.40
+from src.evaluation.metrics import (
+    calculate_classification_metrics,
+    compact_curves,
+    metrics_to_rows,
+)
+from src.evaluation.thresholds import (
+    LEGACY_FALLBACK_THRESHOLD,
+    load_selected_threshold,
+)
 
 
 def load_test_data() -> tuple[pd.DataFrame, pd.Series]:
@@ -64,51 +69,179 @@ def calculate_final_metrics(
     """
     Calculate final classification and ranking metrics.
 
-    Args:
-        y_true: Actual binary labels.
-        probabilities: Predicted default probabilities.
-        threshold: Classification decision threshold.
-
-    Returns:
-        Dictionary containing final evaluation metrics.
+    Kept as a small compatibility helper; the authoritative implementation is
+    :func:`src.evaluation.metrics.calculate_classification_metrics`.
     """
 
-    y_pred = (probabilities >= threshold).astype(int)
+    metrics = calculate_classification_metrics(
+        y_true=pd.Series(y_true).to_numpy(),
+        probabilities=pd.Series(probabilities).to_numpy(),
+        threshold=threshold,
+    )
 
-    tn, fp, fn, tp = confusion_matrix(
-        y_true,
-        y_pred,
-        labels=[0, 1],
-    ).ravel()
+    flat = metrics["flat_metrics"]
 
-    roc_auc = roc_auc_score(y_true, probabilities)
-
-    metrics = {
-        "decision_threshold": threshold,
-        "accuracy": float(accuracy_score(y_true, y_pred)),
-        "precision": float(
-            precision_score(y_true, y_pred, zero_division=0)
-        ),
-        "recall": float(
-            recall_score(y_true, y_pred, zero_division=0)
-        ),
-        "f1": float(
-            f1_score(y_true, y_pred, zero_division=0)
-        ),
-        "roc_auc": float(roc_auc),
-        "gini_coefficient": float(2 * roc_auc - 1),
-        "pr_auc": float(
-            average_precision_score(y_true, probabilities)
-        ),
-        "confusion_matrix": {
-            "true_negative": int(tn),
-            "false_positive": int(fp),
-            "false_negative": int(fn),
-            "true_positive": int(tp),
-        },
+    return {
+        "decision_threshold": float(threshold),
+        "accuracy": flat["accuracy"],
+        "precision": flat["precision"],
+        "recall": flat["recall"],
+        "f1": flat["f1"],
+        "roc_auc": flat["roc_auc"],
+        "gini_coefficient": flat["gini"],
+        "pr_auc": flat["pr_auc"],
+        "confusion_matrix": metrics["confusion_matrix"],
+        "classification_report": metrics["classification_report"],
+        "probability": metrics["probability"],
+        "classification": metrics["classification"],
+        "ranking": metrics["ranking"],
+        "curves": metrics["curves"],
     }
 
-    return metrics
+
+def _load_calibrator(config: Any, bundle: dict[str, Any] | None) -> Any | None:
+    """Load the packaged calibrator, falling back to the standalone artifact."""
+
+    if bundle is not None and bundle.get("calibrator") is not None:
+        return bundle["calibrator"]
+
+    calibrator_path = Path(config.paths.models_dir) / "probability_calibrator.joblib"
+
+    if calibrator_path.is_file():
+        return joblib.load(calibrator_path)
+
+    return None
+
+
+def _load_threshold(config: Any, bundle: dict[str, Any] | None) -> tuple[float, str]:
+    """Load the decision threshold from the bundle or the canonical report.
+
+    The packaged bundle is authoritative at evaluation time because it is what
+    inference actually uses.  The canonical OOF report is the fallback.
+    """
+
+    if bundle is not None and "decision_threshold" in bundle:
+        return float(bundle["decision_threshold"]), "model_bundle"
+
+    threshold, metadata = load_selected_threshold(config.paths.metrics_dir)
+    source = str(metadata.get("source", "legacy_fallback"))
+
+    if threshold == LEGACY_FALLBACK_THRESHOLD and source == "legacy_fallback":
+        return threshold, "legacy_fallback"
+
+    return threshold, source
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(payload, file, indent=2, ensure_ascii=False)
+
+
+def _compact_metrics_payload(metrics: dict[str, Any]) -> dict[str, Any]:
+    """Return one metrics object with curves summarized instead of embedded."""
+
+    return {
+        **metrics,
+        "curves": compact_curves(metrics.get("curves", {})),
+    }
+
+
+def _write_curve_csvs(
+    output_dir: Path,
+    calibrated: dict[str, Any],
+    uncalibrated: dict[str, Any],
+) -> None:
+    """Persist ROC, PR, calibration, confusion, and class-report CSV files."""
+
+    roc_rows: list[dict[str, Any]] = []
+    pr_rows: list[dict[str, Any]] = []
+    calibration_rows: list[dict[str, Any]] = []
+
+    for name, metrics in (
+        ("uncalibrated", uncalibrated),
+        ("calibrated", calibrated),
+    ):
+        roc = metrics["curves"]["roc"]
+        for fpr, tpr, threshold in zip(
+            roc["fpr"],
+            roc["tpr"],
+            roc["thresholds"],
+        ):
+            roc_rows.append(
+                {
+                    "model": name,
+                    "fpr": fpr,
+                    "tpr": tpr,
+                    "threshold": threshold,
+                }
+            )
+
+        pr = metrics["curves"]["precision_recall"]
+        for precision, recall, threshold in zip(
+            pr["precision"],
+            pr["recall"],
+            pr["thresholds"],
+        ):
+            pr_rows.append(
+                {
+                    "model": name,
+                    "precision": precision,
+                    "recall": recall,
+                    "threshold": threshold,
+                }
+            )
+
+        for item in metrics["curves"]["calibration"]["bins"]:
+            calibration_rows.append(
+                {
+                    "model": name,
+                    **item,
+                }
+            )
+
+    pd.DataFrame(roc_rows).to_csv(output_dir / "roc_curve.csv", index=False)
+    pd.DataFrame(pr_rows).to_csv(output_dir / "pr_curve.csv", index=False)
+    pd.DataFrame(calibration_rows).to_csv(
+        output_dir / "calibration_curve.csv",
+        index=False,
+    )
+
+    confusion_rows: list[dict[str, Any]] = []
+    report_rows: list[dict[str, Any]] = []
+
+    for name, metrics in (
+        ("uncalibrated", uncalibrated),
+        ("calibrated", calibrated),
+    ):
+        confusion_rows.append(
+            {
+                "model": name,
+                **metrics["confusion_matrix"],
+            }
+        )
+
+        for label, values in metrics["classification_report"].items():
+            if not isinstance(values, dict):
+                continue
+            report_rows.append(
+                {
+                    "model": name,
+                    "class": label,
+                    **{
+                        key: values.get(key)
+                        for key in ("precision", "recall", "f1-score", "support")
+                    },
+                }
+            )
+
+    pd.DataFrame(confusion_rows).to_csv(
+        output_dir / "confusion_matrix.csv",
+        index=False,
+    )
+    pd.DataFrame(report_rows).to_csv(
+        output_dir / "classification_report.csv",
+        index=False,
+    )
 
 
 def main() -> None:
@@ -116,9 +249,9 @@ def main() -> None:
 
     config = load_config()
 
-    print("=" * 65)
-    print("FINAL CREDIT RISK MODEL EVALUATION")
-    print("=" * 65)
+    print("=" * 72)
+    print("FINAL CALIBRATED CREDIT RISK MODEL EVALUATION")
+    print("=" * 72)
 
     # Load test data for final evaluation only.
     X_test, y_test = load_test_data()
@@ -126,18 +259,27 @@ def main() -> None:
     print(f"Test samples: {len(X_test)}")
     print(f"Test features: {X_test.shape[1]}")
 
-    # Load selected model.
+    bundle_path = Path(config.paths.models_dir) / "credit_risk_model_bundle.joblib"
+    bundle: dict[str, Any] | None = None
     model_path = (
         Path(config.paths.models_dir)
         / "logistic_regression_baseline.joblib"
     )
 
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"Model not found: {model_path}"
-        )
+    if bundle_path.is_file():
+        bundle = joblib.load(bundle_path)
+        model = bundle["model"]
+        print(f"Using packaged model bundle: {bundle_path.name}")
+    else:
+        if not model_path.exists():
+            raise FileNotFoundError(
+                f"Model not found: {model_path}"
+            )
+        model = joblib.load(model_path)
+        print(f"Using standalone model artifact: {model_path.name}")
 
-    model = joblib.load(model_path)
+    calibrator = _load_calibrator(config, bundle)
+    threshold, threshold_source = _load_threshold(config, bundle)
 
     if model.n_features_in_ != X_test.shape[1]:
         raise ValueError(
@@ -146,55 +288,165 @@ def main() -> None:
             f"but test data contains {X_test.shape[1]}."
         )
 
-    # Generate default probabilities.
-    probabilities = model.predict_proba(X_test)[:, 1]
-
-    # Calculate final metrics.
-    metrics = calculate_final_metrics(
-        y_true=y_test,
-        probabilities=probabilities,
-        threshold=DECISION_THRESHOLD,
+    raw_probabilities = model.predict_proba(X_test)[:, 1]
+    calibrated_probabilities = (
+        calibrator.transform(raw_probabilities)
+        if calibrator is not None
+        else raw_probabilities
     )
 
-    # Print results.
-    print("\nFINAL METRICS")
-    print("-" * 65)
+    uncalibrated_metrics = calculate_classification_metrics(
+        y_test,
+        raw_probabilities,
+        threshold=threshold,
+    )
+    calibrated_metrics = calculate_classification_metrics(
+        y_test,
+        calibrated_probabilities,
+        threshold=threshold,
+    )
 
-    for metric, value in metrics.items():
+    reference_threshold = 0.5
+    uncalibrated_reference = calculate_classification_metrics(
+        y_test,
+        raw_probabilities,
+        threshold=reference_threshold,
+    )
+    calibrated_reference = calculate_classification_metrics(
+        y_test,
+        calibrated_probabilities,
+        threshold=reference_threshold,
+    )
 
-        if metric == "confusion_matrix":
-            continue
+    flat = calibrated_metrics["flat_metrics"]
 
-        if isinstance(value, float):
-            print(f"{metric:<25}: {value:.4f}")
-        else:
-            print(f"{metric:<25}: {value}")
+    # Backward-compatible top-level metrics (calibrated at selected threshold).
+    report: dict[str, Any] = {
+        "metadata": {
+            "dataset": "final_test_split",
+            "n_samples": int(len(y_test)),
+            "n_positive": int((y_test == 1).sum()),
+            "n_negative": int((y_test == 0).sum()),
+            "default_rate": float(y_test.mean()),
+            "model_type": type(model).__name__,
+            "probability_calibrated": calibrator is not None,
+            "calibration": (
+                calibrator.metadata()
+                if calibrator is not None and hasattr(calibrator, "metadata")
+                else {"method": "none", "fitted": False}
+            ),
+            "decision_threshold": float(threshold),
+            "threshold_source": threshold_source,
+            "reference_threshold": reference_threshold,
+            "notes": [
+                "The final test split was used for evaluation only.",
+                "Calibration and threshold selection used training OOF data.",
+                "A monotonic Platt calibrator should not change ROC-AUC or AP.",
+            ],
+        },
+        # Backward-compatible flat summary (calibrated @ selected threshold).
+        "decision_threshold": float(threshold),
+        "accuracy": flat["accuracy"],
+        "precision": flat["precision"],
+        "recall": flat["recall"],
+        "f1": flat["f1"],
+        "roc_auc": flat["roc_auc"],
+        "gini_coefficient": flat["gini"],
+        "pr_auc": flat["pr_auc"],
+        "confusion_matrix": calibrated_metrics["confusion_matrix"],
+        "classification_report": calibrated_metrics["classification_report"],
+        # Compact summaries only; full curve points are written to CSV.
+        "curves": compact_curves(calibrated_metrics["curves"]),
+        "calibrated": {
+            "at_selected_threshold": _compact_metrics_payload(calibrated_metrics),
+            "at_reference_threshold": _compact_metrics_payload(calibrated_reference),
+        },
+        "uncalibrated": {
+            "at_selected_threshold": _compact_metrics_payload(uncalibrated_metrics),
+            "at_reference_threshold": _compact_metrics_payload(uncalibrated_reference),
+        },
+    }
 
-    print("\nCONFUSION MATRIX")
-    print("-" * 65)
-
-    for key, value in metrics["confusion_matrix"].items():
-        print(f"{key:<25}: {value}")
-
-    # Save evaluation report.
     output_dir = Path(config.paths.metrics_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    output_path = output_dir / "final_model_evaluation.json"
+    _write_json(output_dir / "final_model_evaluation.json", report)
 
-    with open(output_path, "w", encoding="utf-8") as file:
-        json.dump(
-            metrics,
-            file,
-            indent=4,
-            ensure_ascii=False,
+    metric_rows: list[dict[str, Any]] = []
+    metric_rows.extend(
+        metrics_to_rows(uncalibrated_metrics, "uncalibrated_selected_threshold")
+    )
+    metric_rows.extend(
+        metrics_to_rows(calibrated_metrics, "calibrated_selected_threshold")
+    )
+    metric_rows.extend(
+        metrics_to_rows(
+            uncalibrated_reference,
+            "uncalibrated_reference_threshold",
+        )
+    )
+    metric_rows.extend(
+        metrics_to_rows(
+            calibrated_reference,
+            "calibrated_reference_threshold",
+        )
+    )
+
+    pd.DataFrame(metric_rows).to_csv(
+        output_dir / "final_metrics.csv",
+        index=False,
+    )
+
+    _write_curve_csvs(output_dir, calibrated_metrics, uncalibrated_metrics)
+
+    print("\nFINAL METRICS AT SELECTED THRESHOLD")
+    print("-" * 72)
+    print(f"{'Metric':<32}{'Uncalibrated':>18}{'Calibrated':>18}")
+    for metric_name in (
+        "roc_auc",
+        "gini",
+        "average_precision",
+        "accuracy",
+        "balanced_accuracy",
+        "precision",
+        "recall",
+        "specificity",
+        "f1",
+        "f2",
+        "matthews_corrcoef",
+        "cohens_kappa",
+        "log_loss",
+        "brier_score",
+        "expected_calibration_error",
+    ):
+        raw_value = uncalibrated_metrics["flat_metrics"].get(metric_name)
+        calibrated_value = calibrated_metrics["flat_metrics"].get(metric_name)
+        print(
+            f"{metric_name:<32}"
+            f"{_format(raw_value):>18}"
+            f"{_format(calibrated_value):>18}"
         )
 
-    print("\n" + "=" * 65)
-    print("FINAL EVALUATION COMPLETED")
-    print("=" * 65)
+    print("\nCONFUSION MATRIX (CALIBRATED @ SELECTED THRESHOLD)")
+    print("-" * 72)
+    for key, value in calibrated_metrics["confusion_matrix"].items():
+        print(f"{key:<25}: {value}")
 
-    print(f"Report saved to: {output_path}")
+    print("\n" + "=" * 72)
+    print("FINAL EVALUATION COMPLETED")
+    print("=" * 72)
+    print(f"Report saved to: {output_dir / 'final_model_evaluation.json'}")
+    print(f"Flat metrics saved to: {output_dir / 'final_metrics.csv'}")
+    print(f"Curve CSVs saved to: {output_dir}")
+
+
+def _format(value: Any) -> str:
+    if value is None:
+        return "n/a"
+    try:
+        return f"{float(value):.4f}"
+    except (TypeError, ValueError):
+        return str(value)
 
 
 if __name__ == "__main__":

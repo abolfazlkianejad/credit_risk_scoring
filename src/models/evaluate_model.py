@@ -1,6 +1,12 @@
 """
 Model Evaluation and Credit Risk Validation Module.
-Computes Basel-standard metrics: ROC-AUC, Gini coefficient, PR-AUC, and classification metrics.
+
+EXPLORATORY REPORTING ONLY: this script scores the baseline and challenger on
+the final test split for descriptive comparison. The results must not be used
+for model selection, threshold selection, calibration, or hyperparameter
+choices. The leakage-safe comparison lives in ``compare_models.py`` (training
+split, stratified CV), and the one final frozen evaluation lives in
+``evaluate_final_model.py``.
 """
 
 import json
@@ -44,7 +50,7 @@ class ModelEvaluator:
     def calculate_metrics(y_true: pd.Series, y_pred: pd.Series, y_prob: pd.Series) -> dict[str, Any]:
         """
         محاسبه متریک‌های جامع آماری و بانکی.
-
+        
         Args:
             y_true: مقادیر واقعی نکول (0 یا 1)
             y_pred: برچسب‌های پیش‌بینی‌شده با ترشلد 0.5
@@ -55,16 +61,27 @@ class ModelEvaluator:
         gini = float(2 * roc_auc - 1)
         pr_auc = float(average_precision_score(y_true, y_prob))
 
-        conf_matrix = confusion_matrix(y_true, y_pred).tolist()
-        report = classification_report(y_true, y_pred, output_dict=True)
+        conf_matrix = confusion_matrix(
+            y_true,
+            y_pred,
+            labels=[0, 1],
+        ).tolist()
+        report = classification_report(
+            y_true,
+            y_pred,
+            labels=[0, 1],
+            target_names=["no_default", "default"],
+            output_dict=True,
+            zero_division=0,
+        )
 
         return {
             "roc_auc": round(roc_auc, 4),
             "gini_coefficient": round(gini, 4),
             "pr_auc": round(pr_auc, 4),
-            "precision_default": round(report["1"]["precision"], 4),
-            "recall_default": round(report["1"]["recall"], 4),
-            "f1_default": round(report["1"]["f1-score"], 4),
+            "precision_default": round(report["default"]["precision"], 4),
+            "recall_default": round(report["default"]["recall"], 4),
+            "f1_default": round(report["default"]["f1-score"], 4),
             "confusion_matrix": {
                 "true_negative": conf_matrix[0][0],
                 "false_positive": conf_matrix[0][1],
@@ -100,9 +117,26 @@ def run_evaluation_pipeline() -> None:
     lgb_metrics = evaluator.calculate_metrics(y_test, lgb_pred, lgb_prob)
 
     all_metrics = {
+        "_metadata": {
+            "evaluation_scope": (
+                "exploratory_test_split_comparison"
+            ),
+            "used_for_model_selection": False,
+            "used_for_threshold_selection": False,
+            "used_for_calibration": False,
+            "note": (
+                "Descriptive only. The final test split must not drive model, "
+                "feature, hyperparameter, calibration, or threshold choices."
+            ),
+        },
         "baseline_logistic_regression": lr_metrics,
         "challenger_lightgbm": lgb_metrics,
     }
+
+    print(
+        "\nEXPLORATORY REPORTING ONLY: this comparison uses the final test "
+        "split and must not drive model or threshold selection."
+    )
 
     # چاپ خروجی مقایسه‌ای تمیز در کنسول
     print("\n================ MODEL PERFORMANCE COMPARISON ================")

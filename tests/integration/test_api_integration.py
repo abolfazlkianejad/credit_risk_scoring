@@ -1,4 +1,4 @@
-"""End-to-end API tests using the real packaged model; no external services."""
+﻿"""End-to-end API tests using the real packaged model; no external services."""
 
 from __future__ import annotations
 
@@ -40,16 +40,16 @@ def test_real_model_prediction_through_fastapi(sample_customer: dict[str, Any]) 
         assert metadata["model_type"] == "LogisticRegression"
         assert metadata["raw_feature_count"] == 11
         assert metadata["processed_feature_count"] == 28
-        assert metadata["decision_threshold"] == pytest.approx(0.4)
+        assert metadata["decision_threshold"] == pytest.approx(0.3)
         assert metadata["project_version"] == "0.1.0"
 
         response = client.post("/predict", json=sample_customer)
         assert response.status_code == 200
 
         result = response.json()
-        assert result["default_probability"] == pytest.approx(0.2439, abs=1e-4)
+        assert result["default_probability"] == pytest.approx(0.1633979, abs=1e-4)
         assert result["risk_level"] == "LOW_RISK"
-        assert result["decision_threshold"] == pytest.approx(0.4)
+        assert result["decision_threshold"] == pytest.approx(0.3)
 
         invalid = dict(sample_customer)
         invalid["loan_grade"] = "Z"

@@ -28,6 +28,7 @@ if load_dotenv is not None:
     load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 from app.components.input_form import render_input_form  # noqa: E402
+from app.components.performance_dashboard import render_performance_dashboard  # noqa: E402
 from app.components.prediction_result import render_prediction_result  # noqa: E402
 from app.services.api_client import (  # noqa: E402
     APIClientError,
@@ -278,9 +279,6 @@ def _render_sidebar(api_connected: bool, model_ready: bool) -> None:
     """Render concise operational context and connection settings."""
 
     with st.sidebar:
-        st.markdown("## Credit Risk Scoring")
-        st.caption("Machine learning decision-support prototype")
-
         st.markdown(
             f"""
             <div class="sidebar-card">
@@ -326,16 +324,23 @@ def _friendly_prediction_error(exc: APIClientError) -> str:
     return f"Prediction failed. {exc}"
 
 
-def main() -> None:
-    """Run the Streamlit dashboard."""
+ASSESSMENT_SECTION = "Customer Risk Assessment"
+PERFORMANCE_SECTION = "Model Performance Dashboard"
 
-    st.set_page_config(
-        page_title=APP_TITLE,
-        page_icon="🏦",
-        layout="wide",
-        initial_sidebar_state="expanded",
+
+def _render_performance_page() -> None:
+    """Render the offline reports page without contacting FastAPI."""
+
+    render_performance_dashboard()
+    st.divider()
+    st.caption(
+        "Decision-support prototype on synthetic data · offline aggregate "
+        "reports · no causal explanation · not certified lending."
     )
-    _inject_css()
+
+
+def _render_assessment_page() -> None:
+    """Render customer form, calibrated prediction, and API failure states."""
 
     if "last_prediction" not in st.session_state:
         st.session_state["last_prediction"] = None
@@ -364,10 +369,12 @@ def main() -> None:
 
     st.markdown(
         """
-        <div class="section-label">Applicant Assessment</div>
+        <div class="section-label">Customer Risk Assessment</div>
         <p style="color:#64748B;margin-top:.35rem;">
-            Enter raw customer information. Required fields are sent to FastAPI;
-            preprocessing, feature engineering, and inference remain server-side.
+            Enter raw customer information. Required fields are validated in
+            the form and sent to FastAPI; preprocessing, feature engineering,
+            calibration, thresholding, and inference remain server-side.
+            Results are decision support, not automated lending decisions.
         </p>
         """,
         unsafe_allow_html=True,
@@ -379,7 +386,8 @@ def main() -> None:
         st.session_state["prediction_error"] = None
 
         try:
-            prediction = api_client.predict(customer_data)
+            with st.spinner("Running calibrated risk assessment..."):
+                prediction = api_client.predict(customer_data)
         except APIClientError as exc:
             st.session_state["last_prediction"] = None
             st.session_state["prediction_error"] = _friendly_prediction_error(exc)
@@ -397,17 +405,53 @@ def main() -> None:
     elif customer_data is None and not st.session_state["prediction_error"]:
         st.info(
             "Complete the customer profile and select **Predict Credit Risk** "
-            "to see probability, threshold, classification, charts, and explanation.",
+            "to see calibrated probability, threshold, classification, charts, "
+            "and explanation.",
             icon=":material/analytics:",
         )
 
     st.divider()
     st.caption(
-        "Decision support only · Not certified lending · No causal explanation · "
-        "Probability and threshold outputs reflect the packaged model."
+        "Decision support only · synthetic-data portfolio prototype · "
+        "not certified lending · no causal explanation · probability and "
+        "threshold outputs reflect the packaged calibrated model."
     )
 
     api_client.close()
+
+
+def main() -> None:
+    """Run the Streamlit dashboard."""
+
+    st.set_page_config(
+        page_title=APP_TITLE,
+        page_icon="🏦",
+        layout="wide",
+        initial_sidebar_state="expanded",
+    )
+    _inject_css()
+
+    with st.sidebar:
+        st.markdown("## Credit Risk Scoring")
+        st.caption("Calibrated ML decision-support prototype")
+        section = st.radio(
+            "Navigation",
+            [ASSESSMENT_SECTION, PERFORMANCE_SECTION],
+            index=0,
+            key="navigation",
+        )
+        st.markdown("---")
+        st.caption(
+            "**Synthetic-data limitation.** This portfolio project uses a "
+            "synthetic/demo dataset; outputs do not demonstrate real-world "
+            "banking performance, fairness, compliance, or production safety."
+        )
+
+    if section == PERFORMANCE_SECTION:
+        _render_performance_page()
+        return
+
+    _render_assessment_page()
 
 
 if __name__ == "__main__":

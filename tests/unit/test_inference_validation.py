@@ -576,9 +576,9 @@ def test_valid_existing_customer_output_unchanged(
     result = predictor.predict(valid_customer())
 
     assert result == {
-        "default_probability": pytest.approx(0.2439, abs=1e-4),
+        "default_probability": pytest.approx(0.1633979, abs=1e-4),
         "risk_level": "LOW_RISK",
-        "decision_threshold": pytest.approx(0.4),
+        "decision_threshold": pytest.approx(0.3),
     }
 
 

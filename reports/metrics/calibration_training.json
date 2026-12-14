@@ -1,0 +1,354 @@
+{
+  "dataset": "training_oof",
+  "n_samples": 12000,
+  "default_rate": 0.3725833333333333,
+  "cross_validation": {
+    "strategy": "StratifiedKFold",
+    "n_splits": 5,
+    "shuffle": true,
+    "random_state": 42
+  },
+  "calibrator": {
+    "method": "platt_scaling",
+    "fitted": true,
+    "slope": 0.9834301694815968,
+    "intercept": -0.520572682067906,
+    "n_fit_samples": 12000,
+    "fit_positive_rate": 0.3725833333333333,
+    "epsilon": 1e-12
+  },
+  "reference_threshold": 0.5,
+  "uncalibrated": {
+    "ranking": {
+      "roc_auc": 0.777184107531546,
+      "gini": 0.554368215063092,
+      "average_precision": 0.7102024254416118,
+      "pr_auc": 0.7101633771259572
+    },
+    "probability": {
+      "log_loss": 0.55682230653983,
+      "brier_score": 0.188347384596652,
+      "expected_calibration_error": 0.09653625743519884,
+      "calibration_intercept": -0.520572682067906,
+      "calibration_slope": 0.9834301694815968
+    },
+    "flat_metrics": {
+      "threshold": 0.5,
+      "n_samples": 12000,
+      "n_positive": 4471,
+      "n_negative": 7529,
+      "roc_auc": 0.777184107531546,
+      "gini": 0.554368215063092,
+      "average_precision": 0.7102024254416118,
+      "pr_auc": 0.7101633771259572,
+      "accuracy": 0.7166666666666667,
+      "balanced_accuracy": 0.7048017033013242,
+      "precision": 0.611214953271028,
+      "recall": 0.658242004025945,
+      "specificity": 0.7513614025767034,
+      "f1": 0.6338574197716993,
+      "f2": 0.6482664434556589,
+      "negative_predictive_value": 0.7873347251217815,
+      "false_positive_rate": 0.24863859742329658,
+      "false_negative_rate": 0.34175799597405504,
+      "matthews_corrcoef": 0.4040387431547681,
+      "cohens_kappa": 0.4033017595139367,
+      "youdens_j": 0.4096034066026484,
+      "log_loss": 0.55682230653983,
+      "brier_score": 0.188347384596652,
+      "expected_calibration_error": 0.09653625743519884,
+      "calibration_intercept": -0.520572682067906,
+      "calibration_slope": 0.9834301694815968,
+      "true_negative": 5657,
+      "false_positive": 1872,
+      "false_negative": 1528,
+      "true_positive": 2943
+    },
+    "curves": {
+      "roc": {
+        "roc_auc": 0.777184107531546,
+        "gini": 0.554368215063092,
+        "n_points": 4314
+      },
+      "precision_recall": {
+        "average_precision": 0.7102024254416118,
+        "pr_auc": 0.7101633771259572,
+        "n_points": 12001
+      },
+      "calibration": {
+        "ece": 0.09653625743519884,
+        "bins": [
+          {
+            "bin": 0,
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 45,
+            "mean_predicted": 0.09281956665072248,
+            "fraction_positive": 0.08888888888888889,
+            "absolute_gap": 0.00393067776183359,
+            "weight": 0.00375
+          },
+          {
+            "bin": 1,
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 1443,
+            "mean_predicted": 0.15747814449018022,
+            "fraction_positive": 0.10048510048510048,
+            "absolute_gap": 0.056993044005079735,
+            "weight": 0.12025
+          },
+          {
+            "bin": 2,
+            "lower": 0.2,
+            "upper": 0.30000000000000004,
+            "count": 2038,
+            "mean_predicted": 0.2507965533037804,
+            "fraction_positive": 0.1678115799803729,
+            "absolute_gap": 0.08298497332340751,
+            "weight": 0.16983333333333334
+          },
+          {
+            "bin": 3,
+            "lower": 0.30000000000000004,
+            "upper": 0.4,
+            "count": 2067,
+            "mean_predicted": 0.34990450755973906,
+            "fraction_positive": 0.24963715529753266,
+            "absolute_gap": 0.1002673522622064,
+            "weight": 0.17225
+          },
+          {
+            "bin": 4,
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 1592,
+            "mean_predicted": 0.4468064564494517,
+            "fraction_positive": 0.32726130653266333,
+            "absolute_gap": 0.11954514991678838,
+            "weight": 0.13266666666666665
+          },
+          {
+            "bin": 5,
+            "lower": 0.5,
+            "upper": 0.6000000000000001,
+            "count": 1337,
+            "mean_predicted": 0.5487561648631712,
+            "fraction_positive": 0.4098728496634256,
+            "absolute_gap": 0.13888331519974567,
+            "weight": 0.11141666666666666
+          },
+          {
+            "bin": 6,
+            "lower": 0.6000000000000001,
+            "upper": 0.7000000000000001,
+            "count": 1143,
+            "mean_predicted": 0.6481106474458188,
+            "fraction_positive": 0.5336832895888014,
+            "absolute_gap": 0.11442735785701741,
+            "weight": 0.09525
+          },
+          {
+            "bin": 7,
+            "lower": 0.7000000000000001,
+            "upper": 0.8,
+            "count": 851,
+            "mean_predicted": 0.7491802436955473,
+            "fraction_positive": 0.6286721504112809,
+            "absolute_gap": 0.12050809328426637,
+            "weight": 0.07091666666666667
+          },
+          {
+            "bin": 8,
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 710,
+            "mean_predicted": 0.8465817410904682,
+            "fraction_positive": 0.7507042253521127,
+            "absolute_gap": 0.09587751573835557,
+            "weight": 0.059166666666666666
+          },
+          {
+            "bin": 9,
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 774,
+            "mean_predicted": 0.9550678149682005,
+            "fraction_positive": 0.9263565891472868,
+            "absolute_gap": 0.028711225820913677,
+            "weight": 0.0645
+          }
+        ]
+      }
+    }
+  },
+  "calibrated": {
+    "ranking": {
+      "roc_auc": 0.777184107531546,
+      "gini": 0.554368215063092,
+      "average_precision": 0.7102024254416118,
+      "pr_auc": 0.7101633771259572
+    },
+    "probability": {
+      "log_loss": 0.5320340742001882,
+      "brier_score": 0.17803502825552456,
+      "expected_calibration_error": 0.010645599193979314,
+      "calibration_intercept": -0.00023197358758742144,
+      "calibration_slope": 0.9997646274982368
+    },
+    "flat_metrics": {
+      "threshold": 0.5,
+      "n_samples": 12000,
+      "n_positive": 4471,
+      "n_negative": 7529,
+      "roc_auc": 0.777184107531546,
+      "gini": 0.554368215063092,
+      "average_precision": 0.7102024254416118,
+      "pr_auc": 0.7101633771259572,
+      "accuracy": 0.7359166666666667,
+      "balanced_accuracy": 0.6866210066918168,
+      "precision": 0.7094594594594594,
+      "recall": 0.4931782598971147,
+      "specificity": 0.8800637534865188,
+      "f1": 0.5818709592294498,
+      "f2": 0.5252000762195121,
+      "negative_predictive_value": 0.7451641925326136,
+      "false_positive_rate": 0.11993624651348121,
+      "false_negative_rate": 0.5068217401028853,
+      "matthews_corrcoef": 0.4119279636069172,
+      "cohens_kappa": 0.39787445311837955,
+      "youdens_j": 0.3732420133836336,
+      "log_loss": 0.5320340742001882,
+      "brier_score": 0.17803502825552456,
+      "expected_calibration_error": 0.010645599193979314,
+      "calibration_intercept": -0.00023197358758742144,
+      "calibration_slope": 0.9997646274982368,
+      "true_negative": 6626,
+      "false_positive": 903,
+      "false_negative": 2266,
+      "true_positive": 2205
+    },
+    "curves": {
+      "roc": {
+        "roc_auc": 0.777184107531546,
+        "gini": 0.554368215063092,
+        "n_points": 4314
+      },
+      "precision_recall": {
+        "average_precision": 0.7102024254416118,
+        "pr_auc": 0.7101633771259572,
+        "n_points": 12001
+      },
+      "calibration": {
+        "ece": 0.010645599193979314,
+        "bins": [
+          {
+            "bin": 0,
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 663,
+            "mean_predicted": 0.08346564172567338,
+            "fraction_positive": 0.07239819004524888,
+            "absolute_gap": 0.0110674516804245,
+            "weight": 0.05525
+          },
+          {
+            "bin": 1,
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 2721,
+            "mean_predicted": 0.1508552177613782,
+            "fraction_positive": 0.15067989709665564,
+            "absolute_gap": 0.00017532066472256136,
+            "weight": 0.22675
+          },
+          {
+            "bin": 2,
+            "lower": 0.2,
+            "upper": 0.30000000000000004,
+            "count": 2547,
+            "mean_predicted": 0.24854255720327872,
+            "fraction_positive": 0.25755791126815863,
+            "absolute_gap": 0.00901535406487991,
+            "weight": 0.21225
+          },
+          {
+            "bin": 3,
+            "lower": 0.30000000000000004,
+            "upper": 0.4,
+            "count": 1655,
+            "mean_predicted": 0.3467501382557092,
+            "fraction_positive": 0.33051359516616313,
+            "absolute_gap": 0.016236543089546085,
+            "weight": 0.13791666666666666
+          },
+          {
+            "bin": 4,
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 1306,
+            "mean_predicted": 0.44800974689689493,
+            "fraction_positive": 0.46324655436447165,
+            "absolute_gap": 0.015236807467576718,
+            "weight": 0.10883333333333334
+          },
+          {
+            "bin": 5,
+            "lower": 0.5,
+            "upper": 0.6000000000000001,
+            "count": 948,
+            "mean_predicted": 0.5470183866799349,
+            "fraction_positive": 0.5569620253164557,
+            "absolute_gap": 0.009943638636520813,
+            "weight": 0.079
+          },
+          {
+            "bin": 6,
+            "lower": 0.6000000000000001,
+            "upper": 0.7000000000000001,
+            "count": 683,
+            "mean_predicted": 0.6487360726129954,
+            "fraction_positive": 0.6295754026354319,
+            "absolute_gap": 0.019160669977563494,
+            "weight": 0.056916666666666664
+          },
+          {
+            "bin": 7,
+            "lower": 0.7000000000000001,
+            "upper": 0.8,
+            "count": 537,
+            "mean_predicted": 0.745278017706172,
+            "fraction_positive": 0.7150837988826816,
+            "absolute_gap": 0.030194218823490382,
+            "weight": 0.04475
+          },
+          {
+            "bin": 8,
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 445,
+            "mean_predicted": 0.8499320117720166,
+            "fraction_positive": 0.8629213483146068,
+            "absolute_gap": 0.012989336542590157,
+            "weight": 0.037083333333333336
+          },
+          {
+            "bin": 9,
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 495,
+            "mean_predicted": 0.9561783659110049,
+            "fraction_positive": 0.9676767676767677,
+            "absolute_gap": 0.011498401765762778,
+            "weight": 0.04125
+          }
+        ]
+      }
+    }
+  },
+  "notes": [
+    "Platt scaling was fitted on training OOF predictions only.",
+    "The final test split was not used for fitting or selection.",
+    "A monotonic calibrator should not change ROC-AUC or AP; observed ranking metrics are reported as-is."
+  ]
+}

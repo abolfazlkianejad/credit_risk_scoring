@@ -126,7 +126,7 @@ def test_decision_threshold_comes_from_actual_bundle(
     bundled_threshold = float(bundle["decision_threshold"])
 
     assert "threshold" not in bundle
-    assert bundled_threshold == pytest.approx(0.4)
+    assert bundled_threshold == pytest.approx(0.3)
     assert predictor.threshold == pytest.approx(bundled_threshold)
     assert predictor.threshold == pytest.approx(float(bundle["decision_threshold"]))
 
@@ -187,6 +187,6 @@ def test_existing_sample_customer_prediction(
 ) -> None:
     result = predictor.predict(sample_customer)
 
-    assert result["default_probability"] == pytest.approx(0.2439, abs=1e-4)
+    assert result["default_probability"] == pytest.approx(0.1633979, abs=1e-4)
     assert result["risk_level"] == "LOW_RISK"
-    assert result["decision_threshold"] == pytest.approx(0.4)
+    assert result["decision_threshold"] == pytest.approx(0.3)

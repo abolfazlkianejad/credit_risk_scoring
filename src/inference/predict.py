@@ -104,6 +104,16 @@ class CreditRiskPredictor:
             self.artifact["decision_threshold"]
         )
 
+        # Optional probability calibrator.  Bundles created before calibration
+        # was introduced simply do not contain this key and remain valid.
+        self.calibrator = self.artifact.get("calibrator")
+        self.calibration_metadata: dict[str, Any] = dict(
+            self.artifact.get("calibration_metadata", {})
+        )
+        self.threshold_metadata: dict[str, Any] = dict(
+            self.artifact.get("threshold_metadata", {})
+        )
+
         # ------------------------------------------
         # 3. Load project configuration
         # ------------------------------------------
@@ -164,6 +174,16 @@ class CreditRiskPredictor:
                 "The loaded preprocessor does not support transform()."
             )
 
+        if self.calibrator is not None:
+            if not hasattr(self.calibrator, "transform"):
+                raise TypeError(
+                    "The loaded calibrator does not support transform()."
+                )
+            if not getattr(self.calibrator, "is_fitted", True):
+                raise ValueError(
+                    "The loaded calibrator has not been fitted."
+                )
+
         self.expected_feature_names: list[str] = (
             self.model.feature_names_in_.tolist()
         )
@@ -174,6 +194,10 @@ class CreditRiskPredictor:
 
         print("CreditRiskPredictor initialized successfully.")
         print(f"Expected model features: {self.expected_feature_count}")
+        print(
+            "Probability calibration: "
+            f"{'enabled' if self.calibrator is not None else 'disabled'}"
+        )
         print(f"Decision threshold: {self.threshold}")
 
     # ==================================================
@@ -541,14 +565,47 @@ class CreditRiskPredictor:
         # 8. Predict default probability
         # ------------------------------------------
 
-        default_probability = float(
+        raw_probability = float(
             self.model.predict_proba(
                 processed_df
             )[0, 1]
         )
 
+        if not math.isfinite(raw_probability):
+            raise ValueError(
+                "The model produced a non-finite default probability."
+            )
+
+        if not 0.0 <= raw_probability <= 1.0:
+            raise ValueError(
+                "The model produced a probability outside [0, 1]."
+            )
+
         # ------------------------------------------
-        # 9. Classify customer risk
+        # 9. Apply fitted probability calibration
+        # ------------------------------------------
+
+        if self.calibrator is not None:
+            default_probability = float(
+                self.calibrator.transform(
+                    np.asarray([raw_probability], dtype=float)
+                )[0]
+            )
+        else:
+            default_probability = raw_probability
+
+        if not math.isfinite(default_probability):
+            raise ValueError(
+                "The calibrator produced a non-finite probability."
+            )
+
+        default_probability = min(
+            max(default_probability, 0.0),
+            1.0,
+        )
+
+        # ------------------------------------------
+        # 10. Classify customer risk
         # ------------------------------------------
 
         is_high_risk = (
@@ -562,7 +619,7 @@ class CreditRiskPredictor:
         )
 
         # ------------------------------------------
-        # 10. Return prediction result
+        # 11. Return prediction result
         # ------------------------------------------
 
         return {

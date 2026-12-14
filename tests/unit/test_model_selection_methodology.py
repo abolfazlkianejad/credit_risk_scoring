@@ -135,6 +135,7 @@ def test_compare_models_candidate_comparison_does_not_access_final_test(
     config.paths.primary_data.mkdir(parents=True)
     config.paths.feature_store.mkdir(parents=True)
     config.paths.models_dir.mkdir(parents=True)
+    (config.paths.models_dir / "optimized_lightgbm_model.joblib").touch()
     train = raw_training_frame()
     read_paths: list[Path] = []
     joblib_paths: list[Path] = []
@@ -190,7 +191,7 @@ def test_compare_models_candidate_comparison_does_not_access_final_test(
     assert not any("test" in path.name.lower() for path in read_paths + joblib_paths)
 
     # `main` applies no test data; CV receives raw training features + target only.
-    assert len(captured_X) == 3
+    assert len(captured_X) >= 5
     for X in captured_X:
         assert X.columns.tolist() == RAW_FEATURES
         assert TARGET not in X.columns
@@ -531,7 +532,10 @@ def test_package_model_uses_logistic_regression_and_preprocessor_without_test(
     assert isinstance(artifact["model"], LogisticRegression)
     assert artifact["model"] is model
     assert artifact["preprocessor"] is preprocessor
-    assert artifact["decision_threshold"] == 0.4
+    assert artifact["calibrator"] is None
+    assert artifact["decision_threshold"] == pytest.approx(0.4)
+    assert artifact["feature_metadata"]["raw_feature_count"] == 11
+    assert artifact["model_metadata"]["model_type"] == "LogisticRegression"
     assert len(artifact["raw_features"]) == 11
     assert artifact["numerical_features"] == NUMERICAL_FEATURES
     assert artifact["categorical_features"] == CATEGORICAL_FEATURES

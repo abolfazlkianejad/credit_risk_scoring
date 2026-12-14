@@ -93,10 +93,19 @@ artifacts/metrics/*
 # Individual-level evaluation outputs; publish aggregate metrics only.
 reports/metrics/oof_predictions.csv
 
-# IDEs
+# IDEs and OS files
 .vscode/
 .idea/
-# Trained model binaries
+.DS_Store
+Thumbs.db
+
+# Streamlit local secrets
+.streamlit/secrets.toml
+
+# Trained model binaries (root models/ only; artifacts/models keeps .gitkeep)
 /models/*
+*.joblib
+*.pkl
 
 # Local datasets and generated data
+*.parquet

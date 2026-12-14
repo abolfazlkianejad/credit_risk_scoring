@@ -1,0 +1,134 @@
+Model,Metric,OOF Value
+Logistic Regression,roc_auc,0.777184107531546
+Logistic Regression,average_precision,0.7102024254416118
+Logistic Regression,f1,0.6338574197716993
+Logistic Regression,balanced_accuracy,0.7048017033013242
+Logistic Regression,brier_score,0.188347384596652
+Logistic Regression,pr_auc,0.7102024254416118
+Logistic Regression,accuracy,0.7166666666666667
+Logistic Regression,precision,0.611214953271028
+Logistic Regression,recall,0.658242004025945
+Logistic Regression,specificity,0.7513614025767034
+Logistic Regression,f2,0.6482664434556589
+Logistic Regression,negative_predictive_value,0.7873347251217815
+Logistic Regression,false_positive_rate,0.24863859742329658
+Logistic Regression,false_negative_rate,0.34175799597405504
+Logistic Regression,matthews_corrcoef,0.4040387431547681
+Logistic Regression,cohens_kappa,0.40330175951393665
+Logistic Regression,youdens_j,0.4096034066026484
+Logistic Regression,log_loss,0.55682230653983
+Logistic Regression,confusion_matrix,"[[5657, 1872], [1528, 2943]]"
+Random Forest,roc_auc,0.7616366793347985
+Random Forest,average_precision,0.6906152407110682
+Random Forest,f1,0.6181030551755586
+Random Forest,balanced_accuracy,0.6975843112142629
+Random Forest,brier_score,0.18902118811066873
+Random Forest,pr_auc,0.6906152407110682
+Random Forest,accuracy,0.7208333333333333
+Random Forest,precision,0.630318530574285
+Random Forest,recall,0.6063520465220309
+Random Forest,specificity,0.7888165759064949
+Random Forest,f2,0.6109984223574487
+Random Forest,negative_predictive_value,0.7713988829718145
+Random Forest,false_positive_rate,0.2111834240935051
+Random Forest,false_negative_rate,0.39364795347796916
+Random Forest,matthews_corrcoef,0.39842956330644264
+Random Forest,cohens_kappa,0.39824375193643513
+Random Forest,youdens_j,0.3951686224285258
+Random Forest,log_loss,0.5595794847450313
+Random Forest,confusion_matrix,"[[5939, 1590], [1760, 2711]]"
+Extra Trees,roc_auc,0.7597161548669531
+Extra Trees,average_precision,0.6897154122404255
+Extra Trees,f1,0.6070549630844955
+Extra Trees,balanced_accuracy,0.6918890288647261
+Extra Trees,brier_score,0.18783449614094014
+Extra Trees,pr_auc,0.6897154122404255
+Extra Trees,accuracy,0.7205833333333334
+Extra Trees,precision,0.637616937469227
+Extra Trees,recall,0.5792887497204204
+Extra Trees,specificity,0.8044893080090317
+Extra Trees,f2,0.5900847534858289
+Extra Trees,negative_predictive_value,0.7630385487528345
+Extra Trees,false_positive_rate,0.19551069199096827
+Extra Trees,false_negative_rate,0.4207112502795795
+Extra Trees,matthews_corrcoef,0.3921259801657524
+Extra Trees,cohens_kappa,0.391042679136156
+Extra Trees,youdens_j,0.3837780577294523
+Extra Trees,log_loss,0.5563963160468789
+Extra Trees,confusion_matrix,"[[6057, 1472], [1881, 2590]]"
+HistGradientBoosting,roc_auc,0.7612561630405228
+HistGradientBoosting,average_precision,0.6919336052992893
+HistGradientBoosting,f1,0.6195095367847412
+HistGradientBoosting,balanced_accuracy,0.6941707898177298
+HistGradientBoosting,brier_score,0.19245771175179877
+HistGradientBoosting,pr_auc,0.6919336052992893
+HistGradientBoosting,accuracy,0.7090833333333333
+HistGradientBoosting,precision,0.6041666666666666
+HistGradientBoosting,recall,0.6356519794229479
+HistGradientBoosting,specificity,0.7526896002125116
+HistGradientBoosting,f2,0.6290950947405702
+HistGradientBoosting,negative_predictive_value,0.7767269736842105
+HistGradientBoosting,false_positive_rate,0.24731039978748837
+HistGradientBoosting,false_negative_rate,0.3643480205770521
+HistGradientBoosting,matthews_corrcoef,0.3845995813400741
+HistGradientBoosting,cohens_kappa,0.38427468227797557
+HistGradientBoosting,youdens_j,0.3883415796354597
+HistGradientBoosting,log_loss,0.5679454108633851
+HistGradientBoosting,confusion_matrix,"[[5667, 1862], [1629, 2842]]"
+LightGBM,roc_auc,0.7641347959885757
+LightGBM,average_precision,0.694977222968131
+LightGBM,f1,0.6250548486178148
+LightGBM,balanced_accuracy,0.6993366646506542
+LightGBM,brier_score,0.1916285550893675
+LightGBM,pr_auc,0.694977222968131
+LightGBM,accuracy,0.7151666666666666
+LightGBM,precision,0.6133476856835307
+LightGBM,recall,0.6372176246924626
+LightGBM,specificity,0.7614557046088458
+LightGBM,f2,0.6322961516267921
+LightGBM,negative_predictive_value,0.7794697484704283
+LightGBM,false_positive_rate,0.2385442953911542
+LightGBM,false_negative_rate,0.3627823753075375
+LightGBM,matthews_corrcoef,0.3957345502755051
+LightGBM,cohens_kappa,0.3955471561198124
+LightGBM,youdens_j,0.3986733293013085
+LightGBM,log_loss,0.5659295880529421
+LightGBM,confusion_matrix,"[[5733, 1796], [1622, 2849]]"
+Optimized LightGBM,roc_auc,0.7738474825693741
+Optimized LightGBM,average_precision,0.7040866203059317
+Optimized LightGBM,f1,0.6339869281045751
+Optimized LightGBM,balanced_accuracy,0.7059591751081682
+Optimized LightGBM,brier_score,0.18941186931262527
+Optimized LightGBM,pr_auc,0.7040866203059317
+Optimized LightGBM,accuracy,0.72
+Optimized LightGBM,precision,0.6179655977914632
+Optimized LightGBM,recall,0.650861104898233
+Optimized LightGBM,specificity,0.7610572453181034
+Optimized LightGBM,f2,0.6440047802416677
+Optimized LightGBM,negative_predictive_value,0.7859004251817309
+Optimized LightGBM,false_positive_rate,0.23894275468189666
+Optimized LightGBM,false_negative_rate,0.34913889510176693
+Optimized LightGBM,matthews_corrcoef,0.40787231567189147
+Optimized LightGBM,cohens_kappa,0.4075129648418605
+Optimized LightGBM,youdens_j,0.4119183502163364
+Optimized LightGBM,log_loss,0.5605633044984916
+Optimized LightGBM,confusion_matrix,"[[5730, 1799], [1561, 2910]]"
+XGBoost,roc_auc,0.770542554920497
+XGBoost,average_precision,0.7008933021475405
+XGBoost,f1,0.5857773163768492
+XGBoost,balanced_accuracy,0.6874555194157332
+XGBoost,brier_score,0.18061988390835548
+XGBoost,pr_auc,0.7008933021475405
+XGBoost,accuracy,0.734
+XGBoost,precision,0.6976816074188562
+XGBoost,recall,0.5048087676135092
+XGBoost,specificity,0.8701022712179572
+XGBoost,f2,0.5343529523178181
+XGBoost,negative_predictive_value,0.747404449515117
+XGBoost,false_positive_rate,0.12989772878204278
+XGBoost,false_negative_rate,0.4951912323864907
+XGBoost,matthews_corrcoef,0.4084944013992323
+XGBoost,cohens_kappa,0.39721106252408744
+XGBoost,youdens_j,0.3749110388314665
+XGBoost,log_loss,0.5392840084889845
+XGBoost,confusion_matrix,"[[6551, 978], [2214, 2257]]"

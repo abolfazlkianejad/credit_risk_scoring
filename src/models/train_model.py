@@ -21,35 +21,33 @@ class ModelTrainer:
         self.target_col = config.schema_info.target_col
         self.id_col = config.schema_info.id_col
 
-    def load_feature_matrices(self) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series]:
+    def load_feature_matrices(self) -> tuple[pd.DataFrame, pd.Series]:
         """
-        بارگذاری ماتریس‌های ویژگی و بردارهای تارگت بدون نشت ستون‌های شناسه و برچسب.
+        بارگذاری ماتریس ویژگی و بردار تارگت آموزش، بدون نشت ستون‌های شناسه و برچسب.
+
+        Training must never read the final test split. The held-out test data are
+        reserved for final evaluation in ``src.models.evaluate_final_model``.
 
         Returns:
-            X_train, y_train, X_test, y_test
+            X_train, y_train
         """
         feature_dir = Path(self.config.paths.feature_store)
         train_path = feature_dir / "train_features.parquet"
-        test_path = feature_dir / "test_features.parquet"
 
-        if not train_path.exists() or not test_path.exists():
+        if not train_path.exists():
             raise FileNotFoundError(
-                f"Feature datasets not found in {feature_dir}. "
+                f"Training feature dataset not found at {train_path}. "
                 "Ensure build_features has been executed."
             )
 
         train_df = pd.read_parquet(train_path)
-        test_df = pd.read_parquet(test_path)
 
         drop_cols = [self.target_col, self.id_col]
 
         x_train = train_df.drop(columns=drop_cols)
         y_train = train_df[self.target_col].astype(int)
 
-        x_test = test_df.drop(columns=drop_cols)
-        y_test = test_df[self.target_col].astype(int)
-
-        return x_train, y_train, x_test, y_test
+        return x_train, y_train
 
     def train_logistic_regression(self, x_train: pd.DataFrame, y_train: pd.Series) -> LogisticRegression:
         """
@@ -58,7 +56,6 @@ class ModelTrainer:
         """
         print("Training Logistic Regression Baseline...")
         model = LogisticRegression(
-            penalty="l2",
             C=1.0,
             solver="lbfgs",
             max_iter=1000,
@@ -92,9 +89,9 @@ def run_training_pipeline() -> None:
     config = load_config()
     trainer = ModelTrainer(config)
 
-    x_train, y_train, x_test, y_test = trainer.load_feature_matrices()
+    x_train, y_train = trainer.load_feature_matrices()
     print(f"X_train shape: {x_train.shape}, y_train shape: {y_train.shape}")
-    print(f"X_test shape:  {x_test.shape}, y_test shape:  {y_test.shape}")
+    print("Final test split is not loaded during training.")
 
     # ۱. آموزش مدل پایه
     lr_model = trainer.train_logistic_regression(x_train, y_train)

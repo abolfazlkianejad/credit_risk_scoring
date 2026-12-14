@@ -59,6 +59,13 @@ def inference_at_probability(
 
     monkeypatch.setattr(predictor, "threshold", threshold)
     monkeypatch.setattr(predictor.model, "predict_proba", fake_predict_proba)
+    if predictor.calibrator is not None:
+        # These tests exercise probability/risk boundary logic, not Platt fit.
+        monkeypatch.setattr(
+            predictor.calibrator,
+            "transform",
+            lambda probabilities: np.asarray(probabilities, dtype=float),
+        )
     return predictor.predict(dict(SAMPLE_CUSTOMER))
 
 
@@ -254,4 +261,4 @@ def test_probability_gauge_receives_unrounded_value_and_threshold() -> None:
 def test_existing_valid_output_remains_consistent(predictor: CreditRiskPredictor) -> None:
     result = predictor.predict(dict(SAMPLE_CUSTOMER))
     response = PredictionResponse.model_validate(result)
-    assert response.default_probability == pytest.approx(0.2439, abs=1e-4)
+    assert response.default_probability == pytest.approx(0.1633979, abs=1e-4)

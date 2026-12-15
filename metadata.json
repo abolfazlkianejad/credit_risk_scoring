@@ -1,0 +1,5 @@
+{
+  "name": "Credit Risk Scoring System",
+  "description": "Production-oriented machine learning credit default risk scoring dashboard and API.",
+  "requestFramePermissions": []
+}

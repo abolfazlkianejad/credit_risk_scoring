@@ -1,0 +1,208 @@
+# Credit Risk Scoring System
+
+An enterprise credit default risk analytics and scoring workspace pairing a **React + TypeScript + Vite** frontend and **Express Backend-for-Frontend (BFF)** proxy with an external **Python FastAPI** machine learning backend from [`abolfazlkianejad/credit_risk_scoring`](https://github.com/abolfazlkianejad/credit_risk_scoring) (canonical commit `b9ca8c7a51de598d4a969f740acd30008c13ee1f`).
+
+> **Experimental Scope Notice:** All models, evaluation reports, Platt calibration metrics, and threshold analyses are derived from a synthetic 15,000-record dataset (`12,000` training / `3,000` test). Outputs are experimental decision-support artifacts and are **not** certified for real-world banking underwriting, credit decisions, or regulatory compliance.
+
+---
+
+## 1. Project Overview
+
+This workspace implements the complete production-oriented web application layer while keeping the Python scikit-learn / LightGBM / FastAPI ML architecture strictly independent:
+
+- **Zero ML Logic in TypeScript:** Feature engineering (`11` raw inputs → `28` processed features), preprocessing, Platt scaling calibration, and threshold classification remain inside the Python FastAPI service.
+- **Canonical Analytics Grounded in GitHub Artifacts:** Evaluation, calibration, and threshold reports are imported verbatim from commit `b9ca8c7a51de598d4a969f740acd30008c13ee1f` into `client/public/data/model-reports/`.
+- **Dynamic Threshold Governance:** Decision thresholds are loaded dynamically from `GET /api/model/info` in `LIVE` mode or `selected_threshold.json` (`0.30`, selected via calibrated training OOF F1 maximization) offline—never hardcoded.
+
+---
+
+## 2. Architecture
+
+```text
+React Browser (Vite SPA)
+    │
+    │  Same-origin HTTP (/api/*)
+    ▼
+Express BFF (Node.js 22 — server.ts)
+    │
+    │  Server-side HTTP via process.env.API_BASE_URL
+    ▼
+External Python FastAPI (src.api.main:app)
+    │
+    ▼
+Calibrated ML Model Bundle (LogisticRegression + Platt Calibrator + Threshold)
+```
+
+The browser never connects directly to `API_BASE_URL` and never receives server-side environment variables or upstream URLs.
+
+---
+
+## 3. Technology Stack
+
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Plotly (`plotly.js-dist-min`), Lucide Icons
+- **Backend-for-Frontend (BFF):** Node.js 22, Express 5, `tsx`
+- **Testing:** Vitest, React Testing Library, `@testing-library/jest-dom`, `jsdom`, Supertest
+- **External ML Service (separate Python deployment):** Python, FastAPI, Uvicorn, scikit-learn, LightGBM, Joblib, Pydantic v2
+
+---
+
+## 4. Application Features
+
+- **Real-Time Risk Assessment:** Validates the exact 11 raw applicant features (`person_age`, `person_income`, `person_home_ownership`, `person_emp_length`, `loan_intent`, `loan_grade`, `loan_amnt`, `loan_int_rate`, `loan_percent_income`, `cb_person_default_on_file`, `cb_person_cred_hist_length`) and proxies to FastAPI `/predict`.
+- **Canonical Model Analytics:** Interactive held-out test metrics, confusion matrix heatmap, 5-fold cross-validation candidate comparison, threshold sweep curves, and 10-bin Platt scaling reliability diagrams.
+- **Explicit Mode Separation (`LIVE` / `DEMO` / `UNAVAILABLE`):** No silent fallback from `LIVE` to `DEMO`, and no synthetic probability heuristics on custom demo inputs.
+- **Session Prediction History:** In-memory session log distinguishing `LIVE` and `DEMO` assessments with filtering, sorting, and clearing without storing PII in a database.
+
+---
+
+## 5. Screens and Navigation
+
+1. **Overview:** Held-out evaluation KPIs, calibration summary, backend status, and synthetic dataset notice.
+2. **Credit Assessment:** 11-field grouped applicant form with inline validation, tooltips, reset control, and probability visualizations.
+3. **Model Performance:** Confusion matrix heatmap, ROC/PR-AUC summary (honestly noting raw FPR/TPR coordinates are unavailable in static reports), 7-model CV chart, and classification report table.
+4. **Threshold Analysis:** Dynamic threshold resolution, `0.10`–`0.90` OOF sweep chart, 17-row table, and F1 vs. business cost governance notes.
+5. **Calibration:** Platt Scaling before/after ECE, Brier Score, and Log Loss comparisons alongside 10-bin reliability diagrams for both 12,000 training OOF and 3,000 test records.
+6. **Prediction History:** Filterable, sortable in-memory session assessment log.
+7. **System Status:** Aggregated diagnostics from `/api/status`, `/api/health`, and `/api/model/info`.
+8. **About Project:** Architecture overview, canonical repository provenance, and scope limitations.
+
+---
+
+## 6. Installation (Frontend & Express BFF)
+
+```bash
+npm install
+cp .env.example .env
+```
+
+---
+
+## 7. Development Commands
+
+- `npm run dev` — Start Express BFF + Vite middleware on port `3000`.
+- `npm run build` — Build production client bundle into `dist/`.
+- `npm start` — Run production Express server serving `dist/` and `/api/*`.
+- `npm run lint` — Type-check server, client, shared schemas, and tests (`tsc --noEmit`).
+- `npm test` — Run Vitest unit and mocked BFF integration test suite.
+
+---
+
+## 8. Environment Variables
+
+Defined in `.env.example` (never commit `.env` or secrets):
+
+| Variable | Side | Default | Description |
+|---|---|---|---|
+| `API_BASE_URL` | Server only | *(empty)* | Base URL of the deployed Python FastAPI service (e.g. `https://credit-api.example.com`). |
+| `REQUEST_TIMEOUT_SECONDS` | Server only | `10` | Upstream timeout in seconds for BFF requests to FastAPI. |
+| `LOG_LEVEL` | Server only | `INFO` | Structured BFF log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
+| `PORT` | Server only | `3000` | Express server port (`3000` required by AI Studio). |
+| `ALLOWED_ORIGINS` | Server only | *(empty)* | Optional comma-separated list of allowed CORS origins for `/api/*`. |
+
+---
+
+## 9. API Integration (Express BFF Endpoints)
+
+All browser requests target same-origin `/api/*` endpoints:
+
+- `GET /api/status` — Returns `{ mode, fastapi_configured, fastapi_reachable, model_loaded, model_artifact_available, decision_threshold, threshold_source, project_version, message }`.
+- `GET /api/health` — Proxies upstream FastAPI `/health` (returns degraded status when unconfigured or `503` when unreachable).
+- `GET /api/model/info` — Proxies upstream FastAPI `/model/info` (`503 MODEL_NOT_READY` when unconfigured or not ready).
+- `POST /api/predict` — Validates the 11 raw inputs (`422 VALIDATION_ERROR` on invalid payloads) and forwards strictly to FastAPI `/predict` in `LIVE` mode (`503` when unavailable; never falls back to demo).
+- `POST /api/demo/predict` — Explicit `DEMO` mode endpoint. Returns the documented canonical sample output (`0.1633979039` / `LOW_RISK` at dynamic canonical threshold) only when input matches `SAMPLE_CUSTOMER`; custom inputs return a `non_predictive_preview` response with `default_probability: null`.
+
+---
+
+## 10. LIVE / DEMO / UNAVAILABLE Behavior
+
+- **`LIVE`:** Active only when `API_BASE_URL` is configured, FastAPI `/health` responds OK, `model_loaded === true`, and `model_artifact_available === true`. Sends real inference requests to FastAPI.
+- **`UNAVAILABLE`:** Active whenever `API_BASE_URL` is unset, FastAPI is unreachable/times out, or model artifacts are unloaded. Prediction submission is blocked while offline canonical analytics remain accessible.
+- **`DEMO`:** Explicitly opt-in non-live mode. Displays prominent `DEMO MODE — NOT A LIVE ML PREDICTION` warnings. Only the canonical README sample returns a reference probability (`0.1634`); custom inputs are schema-validated without generating synthetic probabilities.
+
+---
+
+## 11. Testing
+
+Run the automated TypeScript, unit, component, and mocked BFF integration suite:
+
+```bash
+npm run lint
+npm run build
+npm test
+```
+
+- **Unit & Component Tests (`tests/unit/`):** Verify `CreditRiskAPIClient` (including timeout abort handling and schema validation), canonical CSV/JSON report integrity, 11-field form validation and required-field handling, `PredictionResult` rendering, chart empty states, all analytics/status pages, session `PredictionHistoryPage` filtering/sorting, and `LIVE`/`DEMO`/`UNAVAILABLE` app transitions (`25` unit/component tests across `5` files).
+- **Mocked BFF Integration Tests (`tests/integration/bffRoutes.test.ts`):** Test Express routes via Supertest with mocked upstream `fetchImpl` responses covering `LIVE`, `DEMO`, `UNAVAILABLE`, degraded FastAPI, upstream timeouts, CORS allowlisting, URL scheme checks, and malformed JSON (`8` tests). These verify BFF behavior cleanly without requiring a live Python deployment; true end-to-end `LIVE` inference requires connecting a deployed FastAPI backend.
+
+---
+
+## 12. Deployment Instructions
+
+### A. External Python FastAPI Backend Deployment
+
+Because AI Studio runs Node.js without Python, deploy the ML backend separately in a Python environment. Ready-to-use deployment artifacts (`Dockerfile`, `docker-compose.yml`, `.env.example`, and `README.md`) are provided in `deployment/python-fastapi/`:
+
+1. **Clone the canonical Python repository:**
+   ```bash
+   git clone https://github.com/abolfazlkianejad/credit_risk_scoring.git
+   cd credit_risk_scoring
+   git checkout b9ca8c7a51de598d4a969f740acd30008c13ee1f
+   ```
+2. **Install Python dependencies (`Python >=3.13`):**
+   ```bash
+   python3.13 -m venv .venv
+   source .venv/bin/activate
+   pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
+3. **Generate or restore the packaged model bundle (with calibrator and threshold metadata):**
+   Restore your verified `models/credit_risk_model_bundle.joblib`, or regenerate it via the pipeline:
+   ```bash
+   python -m src.data.make_dataset
+   python -m src.data.split_data
+   python -m src.features.build_features
+   python -m src.models.train_model
+   python -m src.models.calibrate_model
+   python -m src.models.threshold_analysis
+   python -m src.models.package_model
+   ```
+   Verify `models/credit_risk_model_bundle.joblib` contains the fitted model, preprocessor, Platt calibrator, and selected threshold metadata (`0.30`).
+4. **Run FastAPI with Uvicorn (or via `deployment/python-fastapi/Dockerfile`):**
+   ```bash
+   uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+   ```
+5. **Verify FastAPI endpoints directly:**
+   ```bash
+   curl -s http://127.0.0.1:8000/health
+   curl -s http://127.0.0.1:8000/model/info
+   curl -s -X POST http://127.0.0.1:8000/predict \
+     -H "Content-Type: application/json" \
+     -d '{"person_age":41,"person_income":45500,"person_home_ownership":"OWN","person_emp_length":3,"loan_intent":"PERSONAL","loan_grade":"B","loan_amnt":10000,"loan_int_rate":12.57,"loan_percent_income":0.22,"cb_person_default_on_file":"N","cb_person_cred_hist_length":12}'
+   ```
+
+### B. Frontend & Express BFF Deployment (AI Studio / Node.js)
+
+1. Build the frontend bundle:
+   ```bash
+   npm run build
+   ```
+2. Set `API_BASE_URL` in the Node.js server environment to your deployed HTTPS FastAPI URL (never expose it via `VITE_*` variables).
+3. Start the production server (`NODE_ENV=production npm start`).
+4. Verify `/api/status`, `/api/health`, `/api/model/info`, and a `POST /api/predict` request through the BFF.
+
+---
+
+## 13. Limitations
+
+- **Synthetic Dataset:** Model performance (`ROC-AUC 0.7883`, `Test F1 0.6496`, `ECE 0.0180`) reflects a synthetic 15,000-record dataset and does not establish accuracy, calibration, or stability on real banking populations.
+- **Cost & Policy:** Threshold `0.30` maximizes calibrated OOF F1 (`0.6370`) assuming symmetric precision/recall trade-offs; real lending requires explicit false-positive and false-negative cost modeling.
+- **No Explainability / Fairness Claims:** Feature attributions (e.g., SHAP) are not generated for the packaged Logistic Regression model, and no disparate-impact or regulatory audit (ECOA, FCRA, GDPR) is claimed.
+- **Deployment Dependency:** In environments where `API_BASE_URL` is unset, `LIVE` inference remains `UNAVAILABLE` until an external FastAPI service is connected.
+
+---
+
+## 14. Security Considerations
+
+- Never commit `.env` files, API credentials, model binaries (`*.joblib`), or real customer records.
+- `API_BASE_URL` stays strictly server-side inside Express; browser code only calls `/api/*`.
+- Express validates all 11 inputs (`validateCustomerRequest`), enforces JSON payload limits (`64kb`), configures upstream timeouts (`REQUEST_TIMEOUT_SECONDS`), restricts CORS origins, and logs request IDs/statuses without logging customer PII or upstream URLs.

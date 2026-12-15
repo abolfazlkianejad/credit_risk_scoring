@@ -109,3 +109,11 @@ Thumbs.db
 
 # Local datasets and generated data
 *.parquet
+
+# Frontend & Express BFF additions (Node.js / Vite / Vitest)
+node_modules/
+.vite/
+coverage/
+*.tsbuildinfo
+.aistudio/
+credit-risk-frontend-checkpoint.zip

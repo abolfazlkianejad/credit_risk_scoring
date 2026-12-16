@@ -98,6 +98,18 @@ Defined in `.env.example` (never commit `.env` or secrets):
 | `LOG_LEVEL` | Server only | `INFO` | Structured BFF log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 | `PORT` | Server only | `3000` | Express server port (`3000` required by AI Studio). |
 | `ALLOWED_ORIGINS` | Server only | *(empty)* | Optional comma-separated list of allowed CORS origins for `/api/*`. |
+| `BFF_UPSTREAM_TOKEN` | Server only | *(empty)* | Shared secret sent as `X-BFF-Token` to FastAPI; must match FastAPI's `BFF_UPSTREAM_TOKEN`. Never exposed to the browser. |
+| `RATE_LIMIT_MAX` | Server only | `60` | Max `/api` requests per client IP per window. |
+| `RATE_LIMIT_WINDOW_MS` | Server only | `60000` | Rate-limit window length in milliseconds. |
+
+Production BFF protections: fixed-window per-IP rate limiting (429 `RATE_LIMITED`),
+`64kb` JSON body limit, `X-Content-Type-Options`, `X-Frame-Options=DENY`,
+`Referrer-Policy=no-referrer`, `Content-Security-Policy`, same-origin/allowlisted
+CORS, upstream timeout via `AbortController`, verified `X-BFF-Token`, and
+sanitized logs that never contain customer bodies or upstream URLs.
+
+Plotly (~4 MB) is lazy-loaded into its own Vite chunk on first chart render;
+the initial application bundle is ~340 KB (98 KB gzip).
 
 ---
 
@@ -132,7 +144,9 @@ npm test
 ```
 
 - **Unit & Component Tests (`tests/unit/`):** Verify `CreditRiskAPIClient` (including timeout abort handling and schema validation), canonical CSV/JSON report integrity, 11-field form validation and required-field handling, `PredictionResult` rendering, chart empty states, all analytics/status pages, session `PredictionHistoryPage` filtering/sorting, and `LIVE`/`DEMO`/`UNAVAILABLE` app transitions (`25` unit/component tests across `5` files).
-- **Mocked BFF Integration Tests (`tests/integration/bffRoutes.test.ts`):** Test Express routes via Supertest with mocked upstream `fetchImpl` responses covering `LIVE`, `DEMO`, `UNAVAILABLE`, degraded FastAPI, upstream timeouts, CORS allowlisting, URL scheme checks, and malformed JSON (`8` tests). These verify BFF behavior cleanly without requiring a live Python deployment; true end-to-end `LIVE` inference requires connecting a deployed FastAPI backend.
+- **Mocked BFF Integration Tests (`tests/integration/bffRoutes.test.ts`):** Test Express routes via Supertest with mocked upstream `fetchImpl` responses covering `LIVE`, `DEMO`, `UNAVAILABLE`, degraded FastAPI, upstream timeouts, CORS allowlisting, URL scheme checks, malformed JSON, security headers, rate limiting, and server-to-server token forwarding without browser exposure (`10` tests). These verify BFF behavior cleanly without requiring a live Python deployment; true end-to-end `LIVE` inference requires connecting a deployed FastAPI backend. Total frontend suite: **35 passing tests**.
+
+**Verified real end-to-end container test (localhost):** `FastAPI (container) -> Express BFF -> HTTP POST /api/predict` returned `200` with `default_probability 0.1633979039`, `risk_level LOW_RISK`, `decision_threshold 0.3`; `/api/status` reported `LIVE` with `model_loaded: true`; stopping FastAPI produced `UNAVAILABLE` and `503 LIVE_BACKEND_UNAVAILABLE` with no DEMO fallback.
 
 ---
 
@@ -180,7 +194,41 @@ Because AI Studio runs Node.js without Python, deploy the ML backend separately 
      -d '{"person_age":41,"person_income":45500,"person_home_ownership":"OWN","person_emp_length":3,"loan_intent":"PERSONAL","loan_grade":"B","loan_amnt":10000,"loan_int_rate":12.57,"loan_percent_income":0.22,"cb_person_default_on_file":"N","cb_person_cred_hist_length":12}'
    ```
 
-### B. Frontend & Express BFF Deployment (AI Studio / Node.js)
+### B. Full-stack Docker deployment (FastAPI + BFF + Caddy HTTPS)
+
+The complete stack is defined in `deployment/full-stack/`. From the repository
+root (after generating `models/credit_risk_model_bundle.joblib`):
+
+```bash
+cp deployment/full-stack/.env.example .env
+# Set CADDY_DOMAIN to your real DNS name and DOMAIN_EMAIL for Let's Encrypt.
+# Generate BFF_UPSTREAM_TOKEN with:
+#   python -c "import secrets; print(secrets.token_urlsafe(32))"
+docker compose -f deployment/full-stack/docker-compose.yml up --build -d
+```
+
+Architecture:
+
+```text
+Internet HTTPS:443 -> Caddy -> Express BFF:3000 -> FastAPI:8000 (private network only)
+                                      |                 |
+                              API_BASE_URL (server)   models/ bundle (read-only mount)
+                              X-BFF-Token             X-BFF-Token required
+```
+
+FastAPI publishes no host port in this compose file; only Caddy exposes 80/443.
+The browser never sees `API_BASE_URL` or the shared token. The FastAPI image
+installs `deployment/python-fastapi/requirements.serving.txt` (serving-only;
+the full dev `requirements.txt` has an Optuna/SQLAlchemy resolution conflict in
+slim Linux images). The BFF image uses `oven/bun:1.3` (glibc) because the
+original exported `bun.lock` was incompatible with Bun; it was regenerated with
+Bun 1.3 and is committed as the canonical lockfile.
+
+For a public HTTPS host you must supply: a DNS name pointing at the server,
+ports 80/443 open, and a valid email for certificate expiry notices. Without
+these, only local deployment is possible.
+
+### C. Frontend & Express BFF Deployment (AI Studio / Node.js)
 
 1. Build the frontend bundle:
    ```bash
@@ -205,4 +253,7 @@ Because AI Studio runs Node.js without Python, deploy the ML backend separately 
 
 - Never commit `.env` files, API credentials, model binaries (`*.joblib`), or real customer records.
 - `API_BASE_URL` stays strictly server-side inside Express; browser code only calls `/api/*`.
+- `BFF_UPSTREAM_TOKEN` is a server-to-server secret only; unset it only for local development. In production, run both services behind a private network and terminate TLS at Caddy/reverse proxy.
+- FastAPI enforces `X-BFF-Token` on all non-docs endpoints when its token is set (`401` otherwise); the BFF health probe sends the token. Unauthorized direct access to FastAPI is therefore rejected.
+- Remaining limitations: no per-user authentication, TLS relies on the reverse proxy, the in-memory rate limiter is per-process (use a shared store for multi-replica deployments), and this synthetic-data model is not validated for real lending decisions.
 - Express validates all 11 inputs (`validateCustomerRequest`), enforces JSON payload limits (`64kb`), configures upstream timeouts (`REQUEST_TIMEOUT_SECONDS`), restricts CORS origins, and logs request IDs/statuses without logging customer PII or upstream URLs.

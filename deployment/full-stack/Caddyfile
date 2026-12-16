@@ -1,0 +1,17 @@
+# Caddy automatically obtains and renews HTTPS certificates for the domain
+# supplied via CADDY_DOMAIN (environment variable substituted at runtime).
+# For local testing set CADDY_DOMAIN=localhost and use Caddy's internal CA.
+{$CADDY_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# The browser only ever talks to the BFF. FastAPI stays on the private network.
+	reverse_proxy bff:3000
+}

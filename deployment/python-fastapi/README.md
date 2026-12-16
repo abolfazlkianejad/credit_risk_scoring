@@ -54,8 +54,9 @@ Verify `models/credit_risk_model_bundle.joblib` now exists.
 Copy `Dockerfile`, `docker-compose.yml`, and `.env.example` from this folder into the root of your cloned `credit_risk_scoring` repository:
 
 ```bash
-cp .env.example .env
-docker compose up --build -d
+# From the repository root (src/, models/, requirements.txt live there):
+cp deployment/python-fastapi/.env.example .env
+docker compose -f deployment/python-fastapi/docker-compose.yml up --build -d
 ```
 
 Or build and run directly with Docker:
@@ -81,7 +82,8 @@ uvicorn src.api.main:app --host 0.0.0.0 --port 8000
 ## 3. Health Check & Model Readiness Behavior
 
 - **Startup Without Bundle:** FastAPI starts cleanly in degraded mode without crashing.
-- **`GET /health`:** Always returns HTTP `200`.
+- **Server-to-server auth:** set `BFF_UPSTREAM_TOKEN` on both FastAPI and the BFF to require `X-BFF-Token` on non-docs endpoints (HTTP `401` otherwise). The BFF reads it only from its server environment; it is never sent to the browser. Leave unset for local development.
+- **`GET /health`:** Returns HTTP `200` when healthy (and when degraded, by design — inspect `model_loaded`).
   - When `models/credit_risk_model_bundle.joblib` is loaded:
     `{"status":"healthy","api_status":"available","model_loaded":true,"model_artifact_available":true,"project_version":"0.1.0"}`
   - When bundle is missing or failed to load:

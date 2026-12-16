@@ -1,0 +1,92 @@
+# Full-stack deployment: public HTTPS -> Caddy -> Express BFF -> Python FastAPI.
+#
+# FROM THE REPOSITORY ROOT:
+#   cp deployment/full-stack/.env.example .env
+#   # Generate models/credit_risk_model_bundle.joblib first (see README).
+#   docker compose -f deployment/full-stack/docker-compose.yml up --build -d
+#
+# Set DOMAIN_EMAIL and CADDY_DOMAIN in .env before exposing publicly.
+# FastAPI is bound to 127.0.0.1 only; it is never published to the internet.
+services:
+  fastapi:
+    build:
+      context: ../..
+      dockerfile: deployment/python-fastapi/Dockerfile
+    image: credit-risk-fastapi:0.1.0
+    container_name: credit-risk-fastapi
+    env_file:
+      - ../../.env
+    environment:
+      PORT: "8000"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      WORKERS: "${WORKERS:-1}"
+      BFF_UPSTREAM_TOKEN: "${BFF_UPSTREAM_TOKEN:-}"
+    volumes:
+      - ../../models:/app/models:ro
+    expose:
+      - "8000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - backend
+
+  bff:
+    build:
+      context: ../..
+      dockerfile: deployment/full-stack/Dockerfile.bff
+    image: credit-risk-bff:0.1.0
+    container_name: credit-risk-bff
+    env_file:
+      - ../../.env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      API_BASE_URL: "http://fastapi:8000"
+      BFF_UPSTREAM_TOKEN: "${BFF_UPSTREAM_TOKEN:-}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    expose:
+      - "3000"
+    depends_on:
+      fastapi:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - backend
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: credit-risk-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CADDY_DOMAIN: "${CADDY_DOMAIN:-localhost}"
+      DOMAIN_EMAIL: "${DOMAIN_EMAIL:-}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - bff
+    restart: unless-stopped
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

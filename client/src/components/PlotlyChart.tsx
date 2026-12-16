@@ -1,7 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as PlotlyTypes from 'plotly.js';
-import Plotly from 'plotly.js-dist-min';
 import { BarChart3 } from 'lucide-react';
+
+// Plotly is ~4 MB minified. Load it on demand (first rendered chart) so the
+// initial application shell stays small; all chart functionality is unchanged.
+interface PlotlyLike {
+  newPlot(
+    el: HTMLElement,
+    data: PlotlyTypes.Data[],
+    layout: Partial<PlotlyTypes.Layout>,
+    config: Partial<PlotlyTypes.Config>
+  ): unknown;
+  Plots: { resize(el: HTMLElement): void };
+  purge(el: HTMLElement): void;
+}
+let plotlyPromise: Promise<PlotlyLike> | null = null;
+function loadPlotly(): Promise<PlotlyLike> {
+  if (!plotlyPromise) {
+    plotlyPromise = import('plotly.js-dist-min').then(
+      (m) => (m.default ?? m) as unknown as PlotlyLike
+    );
+  }
+  return plotlyPromise;
+}
 
 interface PlotlyChartProps {
   data: PlotlyTypes.Data[];
@@ -27,52 +48,66 @@ export function PlotlyChart({
     const el = containerRef.current;
     if (!el || data.length === 0) return;
 
+    let cancelled = false;
     let observer: ResizeObserver | null = null;
-    try {
-      setRenderFailed(false);
-      Plotly.newPlot(
-        el,
-        data,
-        {
-          paper_bgcolor: 'rgba(0,0,0,0)',
-          plot_bgcolor: 'rgba(0,0,0,0)',
-          font: {
-            family: 'DM Sans, system-ui, -apple-system, sans-serif',
-            color: '#0F172A',
-            size: 12,
-          },
-          autosize: true,
-          ...layout,
-        },
-        {
-          responsive: true,
-          displayModeBar: false,
-          ...config,
-        }
-      );
+    let plotly: PlotlyLike | null = null;
 
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(() => {
-          if (containerRef.current) {
-            try {
-              Plotly.Plots.resize(containerRef.current);
-            } catch {
-              // Ignore resize errors when element is detached
+    void loadPlotly()
+      .then((module) => {
+        if (cancelled || !containerRef.current) return;
+        plotly = module;
+        try {
+          setRenderFailed(false);
+          module.newPlot(
+            el,
+            data,
+            {
+              paper_bgcolor: 'rgba(0,0,0,0)',
+              plot_bgcolor: 'rgba(0,0,0,0)',
+              font: {
+                family: 'DM Sans, system-ui, -apple-system, sans-serif',
+                color: '#0F172A',
+                size: 12,
+              },
+              autosize: true,
+              ...layout,
+            },
+            {
+              responsive: true,
+              displayModeBar: false,
+              ...config,
             }
+          );
+
+          if (typeof ResizeObserver !== 'undefined') {
+            observer = new ResizeObserver(() => {
+              if (containerRef.current) {
+                try {
+                  module.Plots.resize(containerRef.current);
+                } catch {
+                  // Ignore resize errors when element is detached
+                }
+              }
+            });
+            observer.observe(el);
           }
-        });
-        observer.observe(el);
-      }
-    } catch {
-      setRenderFailed(true);
-    }
+        } catch {
+          setRenderFailed(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRenderFailed(true);
+      });
 
     return () => {
+      cancelled = true;
       if (observer) observer.disconnect();
-      try {
-        Plotly.purge(el);
-      } catch {
-        // Ignore cleanup errors in headless test environments
+      if (plotly) {
+        try {
+          plotly.purge(el);
+        } catch {
+          // Ignore cleanup errors in headless test environments
+        }
       }
     };
   }, [data, layout, config]);

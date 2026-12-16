@@ -41,6 +41,22 @@ export interface BffAppOptions {
   fetchImpl?: typeof fetch;
   enableLogging?: boolean;
   allowedOrigins?: string[];
+  /** Optional shared secret sent to FastAPI as `X-BFF-Token` (server-side only). */
+  upstreamToken?: string;
+  /** Max /api requests per client IP within the fixed window (default 60). */
+  rateLimitMax?: number;
+  /** Rate-limit window length in ms (default 60_000). */
+  rateLimitWindowMs?: number;
+}
+
+function resolveUpstreamToken(override?: string): string {
+  const value = (override !== undefined ? override : process.env.BFF_UPSTREAM_TOKEN || '').trim();
+  return value;
+}
+
+function resolvePositiveInt(envName: string, fallback: number): number {
+  const parsed = Number(process.env[envName] || '');
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 function getLogLevel(): string {
@@ -205,6 +221,11 @@ export function createBffApp(options: BffAppOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const thresholdReportPath = options.selectedThresholdPath;
   const logger = createLogger(options.enableLogging ?? true);
+  const upstreamToken = resolveUpstreamToken(options.upstreamToken);
+  const rateLimitMax = options.rateLimitMax ?? resolvePositiveInt('RATE_LIMIT_MAX', 60);
+  const rateLimitWindowMs =
+    options.rateLimitWindowMs ?? resolvePositiveInt('RATE_LIMIT_WINDOW_MS', 60_000);
+  const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
   const getApiBaseUrl = () => resolveApiBaseUrl(options.apiBaseUrl);
   const getTimeoutMs = () => resolveRequestTimeoutMs(options.requestTimeoutMs);
@@ -219,8 +240,12 @@ export function createBffApp(options: BffAppOptions = {}) {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
+      const headers = new Headers(init?.headers);
+      headers.set('Accept', 'application/json');
+      if (upstreamToken) headers.set('X-BFF-Token', upstreamToken);
       const upstreamRes = await fetchImpl(`${apiBaseUrl}${endpointPath}`, {
         ...init,
+        headers,
         signal: controller.signal,
       });
       const text = await upstreamRes.text();
@@ -240,10 +265,44 @@ export function createBffApp(options: BffAppOptions = {}) {
     }
   }
 
-  // Same-origin / configured-origin CORS and security header guard for /api routes
+  // Same-origin / configured-origin CORS, security headers, and fixed-window
+  // per-IP rate limiting for /api routes (no extra dependencies required).
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-XSS-Protection', '0');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+    );
     res.setHeader('Cache-Control', 'no-store');
+
+    const now = Date.now();
+    const clientIp =
+      (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.ip ||
+      'unknown';
+    const bucket = rateLimitBuckets.get(clientIp);
+    if (!bucket || now >= bucket.resetAt) {
+      rateLimitBuckets.set(clientIp, { count: 1, resetAt: now + rateLimitWindowMs });
+    } else if (bucket.count >= rateLimitMax) {
+      res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      return sendErrorResponse(
+        res,
+        429,
+        'RATE_LIMITED',
+        'Too many requests. Please retry shortly.'
+      );
+    } else {
+      bucket.count += 1;
+    }
+    // Bound memory: evict expired buckets periodically.
+    if (rateLimitBuckets.size > 5_000) {
+      for (const [key, value] of rateLimitBuckets) {
+        if (now >= value.resetAt) rateLimitBuckets.delete(key);
+      }
+    }
 
     const origin = req.headers.origin;
     const host = req.get('x-forwarded-host') || req.get('host') || '';

@@ -1428,6 +1428,34 @@ lending system is used in automated tests. SHAP outputs are not fabricated.
 
 ---
 
+## 20. Full-Stack Deployment (FastAPI + Express BFF + React)
+
+The React/TypeScript dashboard and Express BFF live in this same repository
+(`client/`, `server.ts`, `deployment/full-stack/`). The browser never calls
+FastAPI directly:
+
+```text
+HTTPS -> Caddy -> Express BFF (public /api/*) -> FastAPI (private network) -> model bundle
+```
+
+From the repository root, after generating the model bundle:
+
+```powershell
+Copy-Item deployment\full-stack\.env.example .env
+# Set CADDY_DOMAIN, DOMAIN_EMAIL, and BFF_UPSTREAM_TOKEN in .env
+docker compose -f deployment\full-stack\docker-compose.yml up --build -d
+```
+
+`BFF_UPSTREAM_TOKEN` enables server-to-server auth (`X-BFF-Token`) between the
+BFF and FastAPI; direct FastAPI requests without it return HTTP 401. The BFF
+additionally applies per-IP rate limiting, security headers, a 64 KB body
+limit, strict validation, and sanitized logging. See `FRONTEND_README.md` and
+`deployment/full-stack/` for the complete deployment runbook. The dataset is
+synthetic; this is a portfolio/research prototype, not validated banking
+software.
+
+---
+
 ## Model Disclaimer
 
 **Credit Risk Scoring System is a portfolio demonstration and decision-support

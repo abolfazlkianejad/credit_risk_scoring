@@ -8,7 +8,9 @@ remain in :mod:`src.inference.predict`.
 
 from __future__ import annotations
 
+import hmac
 import logging
+import os
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -288,6 +290,37 @@ def create_app() -> FastAPI:
         credit_risk_error_handler,  # type: ignore[arg-type]
     )
     application.add_exception_handler(Exception, unhandled_exception_handler)
+
+    # ---------------------------------------------------------------
+    # Optional server-to-server BFF authentication.
+    # When BFF_UPSTREAM_TOKEN is set, callers must present X-BFF-Token.
+    # Unset (default) keeps local/dev and existing tests unchanged.
+    # ---------------------------------------------------------------
+
+    upstream_token = os.getenv("BFF_UPSTREAM_TOKEN", "").strip()
+
+    @application.middleware("http")
+    async def verify_bff_token(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if not upstream_token:
+            return await call_next(request)
+
+        public_docs_paths = {"/", "/docs", "/redoc", "/openapi.json"}
+        if request.url.path in public_docs_paths:
+            return await call_next(request)
+
+        presented = request.headers.get("X-BFF-Token", "")
+        if not hmac.compare_digest(presented, upstream_token):
+            logger.warning(
+                "Rejected request with missing/invalid BFF token",
+                extra={"method": request.method, "path": request.url.path},
+            )
+            return _error_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                code="UNAUTHORIZED",
+                message="Unauthorized upstream request.",
+            )
+
+        return await call_next(request)
 
     # ---------------------------------------------------------------
     # Request logging (no request bodies, customer data, or secrets)

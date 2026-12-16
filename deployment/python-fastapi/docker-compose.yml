@@ -1,8 +1,11 @@
+# Run from the repository root (the directory containing src/, models/, and
+# requirements.txt), not from this deployment/python-fastapi directory:
+#   docker compose -f deployment/python-fastapi/docker-compose.yml up --build -d
 services:
   credit-risk-fastapi:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: deployment/python-fastapi/Dockerfile
     image: credit-risk-fastapi:0.1.0
     container_name: credit-risk-fastapi
     ports:

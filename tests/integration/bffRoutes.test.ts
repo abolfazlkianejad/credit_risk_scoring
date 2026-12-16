@@ -254,4 +254,49 @@ describe('Express BFF Integration Tests (Mocked Upstream FastAPI)', () => {
     expect(customRes.body.risk_level).toBeNull();
     expect(customRes.body.decision_threshold).toBe(0.3);
   });
+
+  it('adds production security headers and rate-limits repeated /api requests', async () => {
+    const app = createBffApp({
+      apiBaseUrl: '',
+      enableLogging: false,
+      rateLimitMax: 2,
+      rateLimitWindowMs: 60_000,
+    });
+    const first = await request(app).get('/api/status').expect(200);
+    expect(first.headers['x-frame-options']).toBe('DENY');
+    expect(first.headers['referrer-policy']).toBe('no-referrer');
+    expect(first.headers['content-security-policy']).toContain("default-src 'self'");
+
+    await request(app).get('/api/status').expect(200);
+    const limited = await request(app).get('/api/status').expect(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+    expect(limited.headers['retry-after']).toBeDefined();
+  });
+
+  it('sends the server-side BFF token to FastAPI without exposing it to the browser', async () => {
+    const healthBody = {
+      status: 'healthy',
+      api_status: 'available',
+      model_loaded: true,
+      model_artifact_available: true,
+      project_version: '0.1.0',
+    };
+    const mockFetch = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(JSON.stringify(healthBody), { status: 200 })
+    );
+    const app = createBffApp({
+      apiBaseUrl: 'http://fastapi:8000',
+      upstreamToken: 'super-secret-token',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      enableLogging: false,
+    });
+    await request(app).get('/api/health').expect(200);
+    const callArgs = mockFetch.mock.calls[0];
+    expect(callArgs).toBeDefined();
+    const headers = new Headers((callArgs?.[1] as RequestInit | undefined)?.headers);
+    expect(headers.get('x-bff-token')).toBe('super-secret-token');
+    const root = await request(app).get('/api/status').expect(200);
+    expect(JSON.stringify(root.body)).not.toContain('super-secret-token');
+  });
 });

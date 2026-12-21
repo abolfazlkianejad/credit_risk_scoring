@@ -1,0 +1,26 @@
+# WordPress-compatible SPA fallback for a subdirectory deployment.
+# Upload this as /credit-risk/.htaccess AFTER the existing WordPress .htaccess
+# in the site root. Never replace the root WordPress rules.
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Adjust theRewriteBase if the app is uploaded elsewhere.
+  RewriteBase /credit-risk/
+
+  # Serve existing files and directories directly (JS, CSS, report JSON/CSV).
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # All other application paths fall back to index.html.
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Optional security headers if the host permits .htaccess overrides.
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "DENY"
+  Header set Referrer-Policy "no-referrer"
+  Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.example.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+</IfModule>

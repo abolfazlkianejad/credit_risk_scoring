@@ -1,3 +1,5 @@
+import { getReportsBasePath } from './config';
+
 export interface CalibrationBin {
   bin: number;
   lower: number;
@@ -297,7 +299,7 @@ async function fetchTextReport(url: string): Promise<string> {
 }
 
 export async function loadCanonicalReports(
-  basePath = '/data/model-reports'
+  basePath = getReportsBasePath()
 ): Promise<CanonicalReportsBundle> {
   const [
     finalEvaluation,

@@ -110,6 +110,11 @@ export function PredictionResult({
         </div>
       )}
 
+      <div className="crs-result-note" role="note">
+        Classification is determined by comparing predicted probability with the configured
+        decision threshold. A lower score does not mean <strong>zero risk</strong>.
+      </div>
+
       {/* KPI Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
@@ -215,7 +220,9 @@ export function PredictionResult({
       {/* Required Experimental Disclaimer */}
       <div className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3.5 text-xs text-slate-600 leading-relaxed">
         This assessment is an experimental ML output based on a synthetic dataset. It is not a
-        real-world credit decision or financial recommendation.
+        validated banking decision system and does not provide legal, financial, or lending approval
+        advice. `LOW_RISK` does not mean zero risk. The explanation above describes the threshold
+        rule, not a causal explanation.
       </div>
     </section>
   );

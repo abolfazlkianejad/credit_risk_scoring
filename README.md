@@ -1456,6 +1456,19 @@ software.
 
 ---
 
+## 21. Static Frontend Deployment (WordPress shared hosting)
+
+The React dashboard in `client/` builds to a purely static `dist/` via
+`npm run build`. It can be uploaded to ordinary WordPress shared hosting (no
+Node.js required) using the guide in `deployment/wordpress/DEPLOYMENT.md`.
+`VITE_API_BASE_URL` points at the public Express BFF; the BFF communicates
+privately with FastAPI. The frontend contains no secrets, no model artifacts,
+and no backend code. The Streamlit application remains available as the
+visual/functional reference implementation. All results use a synthetic dataset
+and are experimental, not validated lending decisions.
+
+---
+
 ## Model Disclaimer
 
 **Credit Risk Scoring System is a portfolio demonstration and decision-support

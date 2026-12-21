@@ -116,4 +116,7 @@ node_modules/
 coverage/
 *.tsbuildinfo
 .aistudio/
+test-results/
+playwright-report/
+package-lock.json
 credit-risk-frontend-checkpoint.zip

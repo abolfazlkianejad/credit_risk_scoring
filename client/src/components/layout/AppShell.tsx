@@ -18,6 +18,7 @@ import {
 import type { AppMode, SystemStatusResponse } from '../../../../shared/creditRiskSchema';
 import { APP_TITLE } from '../../../../shared/creditRiskSchema';
 import { Button } from '../ui/Button';
+import { Hero } from '../Hero';
 
 export type NavSectionId =
   | 'overview'
@@ -182,7 +183,7 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900">
+    <div className="min-h-screen flex bg-[#F5F7FB] text-slate-900">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-[260px] shrink-0 border-r border-slate-800 sticky top-0 h-screen overflow-y-auto">
         {sidebarContent}
@@ -273,7 +274,14 @@ export function AppShell({
 
         {/* Page Content */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6">
-          <div className="max-w-6xl mx-auto">{children}</div>
+          <div className="crs-shell">
+            <Hero
+              activeMode={activeMode}
+              systemStatus={systemStatus}
+              checkingHealth={checkingHealth}
+            />
+            {children}
+          </div>
         </main>
       </div>
     </div>

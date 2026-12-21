@@ -6,6 +6,7 @@ import type {
   PredictionResponse,
   SystemStatusResponse,
 } from '../../../shared/creditRiskSchema';
+import { getApiBaseUrl, getRequestTimeoutMs } from './config';
 
 export class APIClientError extends Error {
   constructor(message: string) {
@@ -38,7 +39,38 @@ export class APIResponseError extends APIClientError {
   }
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+export function friendlyStatusMessage(status: number): string {
+  switch (status) {
+    case 400:
+      return 'The request was malformed. Check the entered values and try again.';
+    case 401:
+      return 'The prediction service rejected the request as unauthorized.';
+    case 403:
+      return 'Access to the prediction service was denied.';
+    case 404:
+      return 'The requested prediction service endpoint was not found.';
+    case 405:
+      return 'This action is not supported by the prediction service.';
+    case 408:
+      return 'The prediction service took too long to respond. Please retry.';
+    case 409:
+      return 'The prediction service could not complete this request. Please retry.';
+    case 422:
+      return 'The submitted customer data failed backend validation.';
+    case 429:
+      return 'Too many requests were sent. Please wait a moment and retry.';
+    case 500:
+      return 'The prediction service encountered an internal error.';
+    case 502:
+      return 'The prediction service received an invalid upstream response.';
+    case 503:
+      return 'The prediction service is temporarily unavailable.';
+    case 504:
+      return 'The prediction service upstream timed out. Please retry.';
+    default:
+      return `The prediction service returned HTTP ${status}.`;
+  }
+}
 
 function extractSafeErrorMessage(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return '';
@@ -197,7 +229,7 @@ export class CreditRiskAPIClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
 
-  constructor(baseUrl = '', timeoutMs = DEFAULT_TIMEOUT_MS) {
+  constructor(baseUrl = getApiBaseUrl(), timeoutMs = getRequestTimeoutMs()) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.timeoutMs = timeoutMs;
   }
@@ -229,7 +261,7 @@ export class CreditRiskAPIClient {
     } catch {
       if (!response.ok) {
         throw new APIHTTPError(
-          `Credit Risk API returned HTTP ${response.status}.`,
+          friendlyStatusMessage(response.status),
           response.status
         );
       }
@@ -238,9 +270,8 @@ export class CreditRiskAPIClient {
 
     if (!response.ok) {
       const serverMsg = extractSafeErrorMessage(parsed);
-      const message = serverMsg
-        ? `Credit Risk API returned HTTP ${response.status}. ${serverMsg}`
-        : `Credit Risk API returned HTTP ${response.status}.`;
+      const baseMessage = friendlyStatusMessage(response.status);
+      const message = serverMsg ? `${baseMessage} ${serverMsg}` : baseMessage;
       throw new APIHTTPError(message, response.status);
     }
 

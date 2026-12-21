@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppMode,
   CustomerRiskRequest,
@@ -19,6 +19,7 @@ import {
   loadCanonicalReports,
   type CanonicalReportsBundle,
 } from './services/reportsClient';
+import { getStatusPollIntervalMs } from './services/config';
 import { AppShell, type NavSectionId } from './components/layout/AppShell';
 import { OverviewPage } from './pages/OverviewPage';
 import { CreditAssessmentPage } from './pages/CreditAssessmentPage';
@@ -73,6 +74,10 @@ export function App() {
 
   const [history, setHistory] = useState<SessionPredictionRecord[]>([]);
 
+  const mountedRef = useRef(true);
+  const requestSequenceRef = useRef(0);
+  const submittingRef = useRef(false);
+
   const checkBackend = useCallback(async () => {
     setCheckingHealth(true);
     setStatusError('');
@@ -81,6 +86,8 @@ export function App() {
         apiClient.getStatus(),
         apiClient.checkHealth().catch(() => null),
       ]);
+      if (!mountedRef.current) return;
+
       setSystemStatus(status);
       setHealthResponse(health);
       setLastCheckedAt(new Date().toISOString());
@@ -88,20 +95,21 @@ export function App() {
       if (status.mode === 'LIVE') {
         try {
           const info = await apiClient.getModelInfo();
-          setModelInfo(info);
+          if (mountedRef.current) setModelInfo(info);
         } catch {
-          setModelInfo(null);
+          if (mountedRef.current) setModelInfo(null);
         }
-      } else {
+      } else if (mountedRef.current) {
         setModelInfo(null);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       setSystemStatus(null);
       setHealthResponse(null);
       setModelInfo(null);
       setStatusError(err instanceof Error ? err.message : String(err));
     } finally {
-      setCheckingHealth(false);
+      if (mountedRef.current) setCheckingHealth(false);
     }
   }, []);
 
@@ -110,17 +118,29 @@ export function App() {
     setReportsError(null);
     try {
       const loaded = await loadCanonicalReports();
-      setReports(loaded);
+      if (mountedRef.current) setReports(loaded);
     } catch (err) {
-      setReportsError(err instanceof Error ? err.message : String(err));
+      if (mountedRef.current) {
+        setReportsError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setReportsLoading(false);
+      if (mountedRef.current) setReportsLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void checkBackend();
     void fetchReports();
+
+    const intervalId = window.setInterval(() => {
+      void checkBackend();
+    }, getStatusPollIntervalMs());
+
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(intervalId);
+    };
   }, [checkBackend, fetchReports]);
 
   const activeMode: AppMode = demoEnabled
@@ -130,6 +150,7 @@ export function App() {
       : 'UNAVAILABLE';
 
   const handleToggleDemo = (enable: boolean) => {
+    requestSequenceRef.current += 1;
     setDemoEnabled(enable);
     setLastPrediction(null);
     setLastSubmittedInput(null);
@@ -137,8 +158,14 @@ export function App() {
   };
 
   const handlePredict = async (customerData: CustomerRiskRequest) => {
+    if (submittingRef.current) return;
+
+    submittingRef.current = true;
     setIsSubmitting(true);
     setPredictionError(null);
+
+    const sequence = ++requestSequenceRef.current;
+    const isCurrent = () => mountedRef.current && sequence === requestSequenceRef.current;
 
     if (activeMode === 'UNAVAILABLE') {
       setLastPrediction(null);
@@ -146,6 +173,7 @@ export function App() {
         systemStatus?.message ||
           'LIVE FastAPI backend is unavailable. Configure API_BASE_URL on the server or explicitly switch to Demo Mode.'
       );
+      submittingRef.current = false;
       setIsSubmitting(false);
       return;
     }
@@ -155,6 +183,10 @@ export function App() {
         activeMode === 'DEMO'
           ? await apiClient.demoPredict(customerData)
           : await apiClient.predict(customerData);
+
+      // A newer submission supersedes this one: never let stale results win.
+      if (!isCurrent()) return;
+
       setLastPrediction(result);
       setLastSubmittedInput(customerData);
 
@@ -174,10 +206,15 @@ export function App() {
       };
       setHistory((prev) => [newRecord, ...prev]);
     } catch (err) {
-      setLastPrediction(null);
-      setPredictionError(friendlyPredictionError(err));
+      if (isCurrent()) {
+        setLastPrediction(null);
+        setPredictionError(friendlyPredictionError(err));
+      }
     } finally {
-      setIsSubmitting(false);
+      if (isCurrent()) {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+      }
     }
   };
 

@@ -102,6 +102,16 @@ Defined in `.env.example` (never commit `.env` or secrets):
 | `RATE_LIMIT_MAX` | Server only | `60` | Max `/api` requests per client IP per window. |
 | `RATE_LIMIT_WINDOW_MS` | Server only | `60000` | Rate-limit window length in milliseconds. |
 
+**Static frontend build variables** (public, embedded in JS — never secrets):
+
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_API_BASE_URL` | *(empty = same-origin)* | Public Express BFF HTTPS URL. |
+| `VITE_REQUEST_TIMEOUT_SECONDS` | `10` | Bounded request timeout (1–120s). |
+| `VITE_STATUS_POLL_SECONDS` | `30` | Gentle backend status polling interval (5–300s). |
+| `VITE_BASE_PATH` | `/` | Vite base path for subdirectory hosting. |
+| `VITE_REPORTS_BASE_URL` | derived from base | Override for static report assets. |
+
 Production BFF protections: fixed-window per-IP rate limiting (429 `RATE_LIMITED`),
 `64kb` JSON body limit, `X-Content-Type-Options`, `X-Frame-Options=DENY`,
 `Referrer-Policy=no-referrer`, `Content-Security-Policy`, same-origin/allowlisted
@@ -138,10 +148,19 @@ All browser requests target same-origin `/api/*` endpoints:
 Run the automated TypeScript, unit, component, and mocked BFF integration suite:
 
 ```bash
-npm run lint
-npm run build
-npm test
+npm run lint          # tsc --noEmit
+npm run lint:eslint   # ESLint flat config
+npm test              # Vitest unit/component/integration (49 tests)
+npm run build         # Vite production build
+npm run test:e2e      # Playwright static-host smoke tests (6 viewports/modes)
+npm run verify        # tsc + ESLint + Vitest + build
 ```
+
+The Playwright smoke tests serve the built `dist/` with `vite preview`, stub only
+the public `/api/*` envelope (the WordPress host cannot run the BFF), and verify
+no horizontal overflow and no console errors at 360, 390, 768, 1024, and 1440px.
+They are explicitly frontend-only; real backend integration is verified against
+the running Express BFF + FastAPI stack separately.
 
 - **Unit & Component Tests (`tests/unit/`):** Verify `CreditRiskAPIClient` (including timeout abort handling and schema validation), canonical CSV/JSON report integrity, 11-field form validation and required-field handling, `PredictionResult` rendering, chart empty states, all analytics/status pages, session `PredictionHistoryPage` filtering/sorting, and `LIVE`/`DEMO`/`UNAVAILABLE` app transitions (`25` unit/component tests across `5` files).
 - **Mocked BFF Integration Tests (`tests/integration/bffRoutes.test.ts`):** Test Express routes via Supertest with mocked upstream `fetchImpl` responses covering `LIVE`, `DEMO`, `UNAVAILABLE`, degraded FastAPI, upstream timeouts, CORS allowlisting, URL scheme checks, malformed JSON, security headers, rate limiting, and server-to-server token forwarding without browser exposure (`10` tests). These verify BFF behavior cleanly without requiring a live Python deployment; true end-to-end `LIVE` inference requires connecting a deployed FastAPI backend. Total frontend suite: **35 passing tests**.
@@ -239,6 +258,24 @@ these, only local deployment is possible.
 4. Verify `/api/status`, `/api/health`, `/api/model/info`, and a `POST /api/predict` request through the BFF.
 
 ---
+
+## 12b. WordPress Shared-Hosting Deployment (static files only)
+
+A complete guide is in `deployment/wordpress/DEPLOYMENT.md`, with
+`.htaccess.example` and `.env.example`. Summary:
+
+```powershell
+$env:VITE_API_BASE_URL = "https://api.example.com"
+$env:VITE_BASE_PATH = "/credit-risk/"   # omit for subdomain deployment
+npm run verify
+# Upload the CONTENTS of dist/ to public_html/credit-risk/
+```
+
+The WordPress host serves only HTML/CSS/JS/report assets. It does not run
+Node.js, Express, Python, or Docker. `API_BASE_URL` is a public BFF URL; the
+BFF-to-FastAPI token stays server-side. Configure the BFF `ALLOWED_ORIGINS`
+with the exact frontend origin. No DEMO fallback exists: when the backend is
+unavailable the form is blocked and the UI states `UNAVAILABLE`.
 
 ## 13. Limitations
 

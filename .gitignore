@@ -106,6 +106,7 @@ Thumbs.db
 /models/*
 *.joblib
 *.pkl
+!/models/credit_risk_model_bundle.joblib
 
 # Local datasets and generated data
 *.parquet
